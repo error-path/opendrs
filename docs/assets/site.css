@@ -54,7 +54,10 @@ strong { color: var(--ink); font-weight: 600; }
 .nav-more summary:hover, .nav-more summary[aria-current="page"], .nav-more[open] summary { color: var(--ink); }
 .nav-more summary::after { content: "▾"; margin-left: 0.3em; font-size: 0.75em; }
 .nav-more[open] summary::after { content: "▴"; }
-.nav-more ul { position: absolute; top: calc(100% + 0.6rem); right: 0; flex-direction: column; flex-wrap: nowrap; gap: 0; min-width: 11rem; padding: 0.4rem; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); z-index: 20; }
+.nav-more ul { position: absolute; top: calc(100% + 0.6rem); right: 0; flex-direction: column; flex-wrap: nowrap; gap: 0; min-width: 11rem; padding: 0.4rem; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); z-index: 20; max-height: calc(100vh - 6rem); overflow-y: scroll; scrollbar-width: thin; scrollbar-color: var(--muted) var(--surface); }
+.nav-more ul::-webkit-scrollbar { width: 10px; }
+.nav-more ul::-webkit-scrollbar-track { background: var(--surface); border-radius: 10px; }
+.nav-more ul::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 10px; border: 2px solid var(--surface); }
 .nav-more ul a { display: block; padding: 0.45rem 0.6rem; border-radius: 6px; }
 .nav-more ul a:hover, .nav-more ul a[aria-current="page"] { background: var(--raised); }
 
