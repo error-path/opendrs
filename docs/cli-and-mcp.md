@@ -21,6 +21,9 @@ opendrs, an open-source pull request risk scorer that needs no LLM, runs as a co
 | `opendrs init [--force]` | Write a commented `.opendrs.yml` and a comment-only workflow. |
 | `opendrs mcp` | Run the MCP server. |
 
+`calibrate`, `feedback` and `init` refuse to write outside the repository: a `model` path that is
+absolute or climbs out with `..`, or a target file or folder that is a symbolic link.
+
 Exit codes: 0 success, 1 score above `--fail-above`, 2 error. Set `OPENDRS_DEBUG=1` for stack traces.
 
 When base and head have no changes between them, as on a fresh clone's default branch, `score` and
@@ -41,7 +44,8 @@ claude mcp add opendrs -- npx -y @error-path/opendrs mcp
 Other clients take the same command: `{"command": "npx", "args": ["-y", "@error-path/opendrs", "mcp"]}`.
 
 The repository also has a `Dockerfile` that runs the MCP server over stdio. Mount the repository to
-score at `/repo`: `docker build -t opendrs . && docker run -i --rm -v "$PWD:/repo" opendrs`.
+score at `/repo`: `docker build -t opendrs . && docker run -i --rm -v "$PWD:/repo" opendrs`. The container runs as the
+unprivileged `node` user.
 
 ### MCP tools
 
