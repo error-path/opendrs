@@ -90,6 +90,10 @@ fixed it, or both:
 | `paths` | files or folders involved. Used by the `history.incident` signal for later PRs that touch them. |
 | `note` | free text for people; ignored by opendrs. |
 
+When opendrs scores a change it reads this file from the **base** commit, as the review brief does,
+so a PR cannot add or delete its own incidents. `calibrate` and `backtest` read the working tree's
+file.
+
 Use full 40-character shas of commits reachable from the default branch. A postmortem template that asks
 for "the commit that caused this" makes the file cheap to maintain. `calibrate` and `backtest` warn
 about an `inducing` sha that is not in the indexed history or a `fix` sha that does not resolve in
