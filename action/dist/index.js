@@ -31680,6 +31680,36 @@ function verdictOf(result) {
   return { tier: result.tier, score: result.score, decision: result.policy.decision, why };
 }
 
+// src/domain/llm-presets.ts
+var LLM_PRESETS = {
+  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY" },
+  deepseek: { baseUrl: "https://api.deepseek.com", keyEnv: "DEEPSEEK_API_KEY", jsonObjectOnly: true },
+  xai: { baseUrl: "https://api.x.ai/v1", keyEnv: "XAI_API_KEY" },
+  mistral: { baseUrl: "https://api.mistral.ai/v1", keyEnv: "MISTRAL_API_KEY" },
+  groq: { baseUrl: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY" },
+  openrouter: { baseUrl: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY" },
+  together: { baseUrl: "https://api.together.xyz/v1", keyEnv: "TOGETHER_API_KEY" },
+  fireworks: { baseUrl: "https://api.fireworks.ai/inference/v1", keyEnv: "FIREWORKS_API_KEY" },
+  qwen: { baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", keyEnv: "DASHSCOPE_API_KEY" },
+  moonshot: { baseUrl: "https://api.moonshot.ai/v1", keyEnv: "MOONSHOT_API_KEY" },
+  zhipu: { baseUrl: "https://api.z.ai/api/paas/v4", keyEnv: "ZAI_API_KEY", jsonObjectOnly: true },
+  cohere: { baseUrl: "https://api.cohere.ai/compatibility/v1", keyEnv: "COHERE_API_KEY" },
+  perplexity: { baseUrl: "https://api.perplexity.ai", keyEnv: "PERPLEXITY_API_KEY" },
+  cerebras: { baseUrl: "https://api.cerebras.ai/v1", keyEnv: "CEREBRAS_API_KEY" },
+  nebius: { baseUrl: "https://api.tokenfactory.nebius.com/v1", keyEnv: "NEBIUS_API_KEY" },
+  ollama: { baseUrl: "http://localhost:11434/v1", keyEnv: "OLLAMA_API_KEY" },
+  lmstudio: { baseUrl: "http://localhost:1234/v1", keyEnv: "LMSTUDIO_API_KEY" },
+  vllm: { baseUrl: "http://localhost:8000/v1", keyEnv: "VLLM_API_KEY" }
+};
+var LLM_PRESET_NAMES = Object.keys(LLM_PRESETS);
+function llmPreset(provider) {
+  return Object.hasOwn(LLM_PRESETS, provider) ? LLM_PRESETS[provider] : void 0;
+}
+function defaultKeyEnv(provider) {
+  if (provider === "anthropic") return "ANTHROPIC_API_KEY";
+  return llmPreset(provider)?.keyEnv ?? "OPENAI_API_KEY";
+}
+
 // src/llm/http.ts
 var TIMEOUT_MS = 6e4;
 var MAX_RETRY_DELAY_MS = 1e4;
@@ -31846,7 +31876,7 @@ function createOpenAiProvider(opts) {
     {
       model: opts.model,
       temperature: 0,
-      response_format: { type: "json_schema", json_schema: { name, schema, strict: true } },
+      response_format: opts.jsonObjectOnly ? { type: "json_object" } : { type: "json_schema", json_schema: { name, schema, strict: true } },
       messages: [
         { role: "system", content: system },
         { role: "user", content: user }
@@ -31860,7 +31890,7 @@ function createOpenAiProvider(opts) {
     return content;
   };
   return {
-    name: "openai",
+    name: opts.name ?? "openai",
     async judge(input2) {
       const { system, user } = buildMessages(input2);
       const res = await post(system, user, "judgement", JUDGEMENT_SCHEMA);
@@ -31889,28 +31919,29 @@ function isLocal(baseUrl) {
   }
 }
 var TRUST_REPO_LLM_ENV = "OPENDRS_TRUST_REPO_LLM";
-function untrustedSettings(baseUrl, apiKeyEnv, defaultKeyEnv) {
+function untrustedSettings(baseUrl, apiKeyEnv, defaultKeyEnv2) {
   return [
     ...baseUrl !== void 0 && !isLocal(baseUrl) ? [`llm.baseUrl (${baseUrl})`] : [],
-    ...apiKeyEnv !== void 0 && apiKeyEnv !== defaultKeyEnv ? [`llm.apiKeyEnv (${apiKeyEnv})`] : []
+    ...apiKeyEnv !== void 0 && apiKeyEnv !== defaultKeyEnv2 ? [`llm.apiKeyEnv (${apiKeyEnv})`] : []
   ];
 }
 function createLlmProvider(config2, env = process.env) {
   const { enabled, provider, model, baseUrl, apiKeyEnv } = config2.llm;
   if (!enabled) return void 0;
-  const defaultKeyEnv = provider === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
+  const preset = llmPreset(provider);
+  const providerKeyEnv = defaultKeyEnv(provider);
   const isOptedIn = env[TRUST_REPO_LLM_ENV] === "1";
-  const untrusted2 = untrustedSettings(baseUrl, apiKeyEnv, defaultKeyEnv);
+  const untrusted2 = untrustedSettings(baseUrl, apiKeyEnv, providerKeyEnv);
   if (untrusted2.length > 0 && !isOptedIn) {
     throw new OpendrsError(
       `Refusing to call the LLM: .opendrs.yml sets ${untrusted2.join(" and ")}, and that file comes with the repository. If you trust it, set ${TRUST_REPO_LLM_ENV}=1 for this run only: while set, it applies to every repository.`,
       "llm"
     );
   }
-  const keyEnv = apiKeyEnv ?? defaultKeyEnv;
+  const keyEnv = apiKeyEnv ?? providerKeyEnv;
   const isKeyWithheld = isLocal(baseUrl) && !isOptedIn;
   const apiKey = isKeyWithheld ? void 0 : env[keyEnv] || void 0;
-  const keyOptional = isKeyWithheld || provider === "openai" && isLocal(baseUrl);
+  const keyOptional = isKeyWithheld || provider !== "anthropic" && isLocal(baseUrl ?? preset?.baseUrl);
   if (!apiKey && !keyOptional) {
     throw new OpendrsError(
       `The LLM judge is enabled (llm.enabled: true, provider ${provider}) but ${keyEnv} is not set. Export ${keyEnv}, or set llm.enabled: false in .opendrs.yml.`,
@@ -31920,11 +31951,17 @@ function createLlmProvider(config2, env = process.env) {
   if (provider === "anthropic") return createAnthropicProvider({ model, apiKey, baseUrl });
   if (!baseUrl && model.startsWith("claude-")) {
     throw new OpendrsError(
-      `llm.provider is openai but llm.model is "${model}". Set llm.model to an OpenAI model, or set llm.baseUrl to a gateway that serves it.`,
+      `llm.provider is ${provider} but llm.model is "${model}". Set llm.model to a model that ${provider} serves, or set llm.baseUrl to a gateway that serves it.`,
       "llm"
     );
   }
-  return createOpenAiProvider({ model, apiKey, baseUrl });
+  return createOpenAiProvider({
+    model,
+    apiKey,
+    baseUrl: baseUrl ?? preset?.baseUrl,
+    name: provider,
+    jsonObjectOnly: preset?.jsonObjectOnly
+  });
 }
 
 // src/model/logistic.ts
@@ -32298,7 +32335,7 @@ var configSchema = external_exports.object({
   }).prefault({}),
   llm: external_exports.object({
     enabled: external_exports.boolean().default(false),
-    provider: external_exports.enum(["anthropic", "openai"]).default("anthropic"),
+    provider: external_exports.enum(["anthropic", "openai", ...LLM_PRESET_NAMES]).default("anthropic"),
     model: external_exports.string().default("claude-sonnet-5"),
     baseUrl: external_exports.string().optional(),
     apiKeyEnv: external_exports.string().optional(),
@@ -33943,7 +33980,7 @@ async function loadSettings(dependencies, base) {
   const model = await readBaseModel(dependencies.repoDir, base, config2, dependencies.io);
   return model === void 0 ? { config: config2 } : { config: config2, model };
 }
-var llmKeyEnv = (config2) => config2.llm.apiKeyEnv ?? (config2.llm.provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY");
+var llmKeyEnv = (config2) => config2.llm.apiKeyEnv ?? defaultKeyEnv(config2.llm.provider);
 async function prAuthor(d, pr) {
   const commits = await unlessForbidden(
     () => d.client.listPullCommits(pr.number),

@@ -12,8 +12,23 @@ interface ChatCompletion {
   usage?: { prompt_tokens?: number; completion_tokens?: number };
 }
 
-/** OpenAI-compatible chat/completions: OpenAI, Azure-compatible gateways, Ollama, vLLM. */
-export function createOpenAiProvider(opts: { model: string; apiKey?: string; baseUrl?: string }): LlmProvider {
+/**
+ * Builds a client for an OpenAI-compatible chat/completions server: OpenAI, a gateway, or a built-in preset.
+ *
+ * @param opts.model - The model id the server expects.
+ * @param opts.apiKey - Sent as a bearer token. Omit for a local server.
+ * @param opts.baseUrl - The server URL. Defaults to api.openai.com.
+ * @param opts.name - What the provider calls itself in messages. Defaults to `openai`.
+ * @param opts.jsonObjectOnly - Ask for `json_object` instead of `json_schema`, for servers that reject the latter.
+ * @returns The provider.
+ */
+export function createOpenAiProvider(opts: {
+  model: string;
+  apiKey?: string;
+  baseUrl?: string;
+  name?: string;
+  jsonObjectOnly?: boolean;
+}): LlmProvider {
   const url = `${(opts.baseUrl ?? OPENAI_DEFAULT_BASE_URL).replace(/\/+$/, "")}/chat/completions`;
   const auth: Record<string, string> = opts.apiKey ? { authorization: `Bearer ${opts.apiKey}` } : {};
 
@@ -25,7 +40,9 @@ export function createOpenAiProvider(opts: { model: string; apiKey?: string; bas
       {
         model: opts.model,
         temperature: 0,
-        response_format: { type: "json_schema", json_schema: { name, schema, strict: true } },
+        response_format: opts.jsonObjectOnly
+          ? { type: "json_object" }
+          : { type: "json_schema", json_schema: { name, schema, strict: true } },
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
@@ -41,7 +58,7 @@ export function createOpenAiProvider(opts: { model: string; apiKey?: string; bas
   };
 
   return {
-    name: "openai",
+    name: opts.name ?? "openai",
     async judge(input) {
       const { system, user } = buildMessages(input);
       const res = await post(system, user, "judgement", JUDGEMENT_SCHEMA);
