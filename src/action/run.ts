@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { renderBriefMarkdown } from "../brief/render.js";
 import { selfCheckItems } from "../brief/selfcheck.js";
 import { CONFIG_FILE, loadConfig, type OpendrsConfig } from "../domain/config.js";
-import { defaultKeyEnv } from "../domain/llm-presets.js";
+import { defaultKeyEnv } from "../domain/llm-vendors.js";
 import type { Decision, ModelWeights, Tier } from "../domain/types.js";
 import { OpendrsError } from "../domain/types.js";
 import { scoreDiff } from "../engine.js";

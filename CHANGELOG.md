@@ -6,7 +6,7 @@ All notable changes to opendrs. Versions follow [Semantic Versioning](https://se
 
 ### Added
 
-- `llm.provider` accepts 18 built-in OpenAI-compatible presets: `gemini`, `deepseek`, `xai`,
+- `llm.provider` accepts 18 more built-in OpenAI-compatible vendors: `gemini`, `deepseek`, `xai`,
   `mistral`, `groq`, `openrouter`, `together`, `fireworks`, `qwen`, `moonshot`, `zhipu`, `cohere`,
   `perplexity`, `cerebras`, `nebius`, `ollama`, `lmstudio` and `vllm`. Each has its own endpoint
   and key variable, listed in `docs/llm-judge.md`. DeepSeek and Zhipu get `json_object` output,

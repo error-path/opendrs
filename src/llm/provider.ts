@@ -1,8 +1,8 @@
 import { OpendrsError, type LlmProvider } from "../domain/types.js";
 import type { OpendrsConfig } from "../domain/config.js";
-import { defaultKeyEnv, llmPreset } from "../domain/llm-presets.js";
+import { defaultKeyEnv, llmVendor } from "../domain/llm-vendors.js";
 import { createAnthropicProvider } from "./anthropic.js";
-import { createOpenAiProvider } from "./openai.js";
+import { createChatCompletionsProvider } from "./chat-completions.js";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -43,21 +43,21 @@ function untrustedSettings(baseUrl: string | undefined, apiKeyEnv: string | unde
  * A `localhost` `llm.baseUrl` is allowed without the opt-in, but then gets no API key: any process
  * can listen on a local port the repository picked.
  *
- * @returns The Anthropic provider, an OpenAI-compatible one (OpenAI, or a built-in preset such as `deepseek`),
+ * @returns The Anthropic provider, a chat/completions one (OpenAI, or another vendor such as `deepseek`),
  * or undefined when `llm.enabled` is false.
  * @throws {@link OpendrsError} With code `llm` if `llm.baseUrl` or `llm.apiKeyEnv` is refused, if
  * the key is missing (a server on localhost can run without one; so can any local server when the
- * key is withheld), or if an OpenAI-compatible provider is given a `claude-` model and no `llm.baseUrl`.
+ * key is withheld), or if a chat/completions provider is given a `claude-` model and no `llm.baseUrl`.
  */
 export function createLlmProvider(config: OpendrsConfig, env: NodeJS.ProcessEnv = process.env): LlmProvider | undefined {
   const { enabled, provider, model, baseUrl, apiKeyEnv } = config.llm;
   if (!enabled) return undefined;
 
-  const preset = llmPreset(provider);
+  const vendor = llmVendor(provider);
   const providerKeyEnv = defaultKeyEnv(provider);
   const isOptedIn = env[TRUST_REPO_LLM_ENV] === "1";
   // Check before reading the key, so a refused config never touches the variable it named.
-  // Only the repo's own baseUrl is risky: a preset's URL is fixed in this code.
+  // Only the repo's own baseUrl is risky: a vendor's URL is fixed in this code.
   const untrusted = untrustedSettings(baseUrl, apiKeyEnv, providerKeyEnv);
   if (untrusted.length > 0 && !isOptedIn) {
     throw new OpendrsError(
@@ -70,7 +70,7 @@ export function createLlmProvider(config: OpendrsConfig, env: NodeJS.ProcessEnv 
   const keyEnv = apiKeyEnv ?? providerKeyEnv;
   const isKeyWithheld = isLocal(baseUrl) && !isOptedIn;
   const apiKey = isKeyWithheld ? undefined : env[keyEnv] || undefined;
-  const keyOptional = isKeyWithheld || (provider !== "anthropic" && isLocal(baseUrl ?? preset?.baseUrl));
+  const keyOptional = isKeyWithheld || (vendor !== undefined && isLocal(baseUrl ?? vendor.baseUrl));
   if (!apiKey && !keyOptional) {
     throw new OpendrsError(
       `The LLM judge is enabled (llm.enabled: true, provider ${provider}) but ${keyEnv} is not set. ` +
@@ -79,20 +79,21 @@ export function createLlmProvider(config: OpendrsConfig, env: NodeJS.ProcessEnv 
     );
   }
 
-  if (provider === "anthropic") return createAnthropicProvider({ model, apiKey, baseUrl });
+  // Anthropic is the one provider with its own protocol; every other name is a chat/completions vendor.
+  if (!vendor) return createAnthropicProvider({ model, apiKey, baseUrl });
 
-  // llm.model defaults to a Claude id; api.openai.com would reject it with an opaque 404.
+  // llm.model defaults to a Claude id; the vendor would reject it with an opaque 404.
   if (!baseUrl && model.startsWith("claude-")) {
     throw new OpendrsError(
       `llm.provider is ${provider} but llm.model is "${model}". Set llm.model to a model that ${provider} serves, or set llm.baseUrl to a gateway that serves it.`,
       "llm",
     );
   }
-  return createOpenAiProvider({
+  return createChatCompletionsProvider({
+    name: provider,
+    baseUrl: baseUrl ?? vendor.baseUrl,
     model,
     apiKey,
-    baseUrl: baseUrl ?? preset?.baseUrl,
-    name: provider,
-    jsonObjectOnly: preset?.jsonObjectOnly,
+    structuredOutput: vendor.structuredOutput,
   });
 }

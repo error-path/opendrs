@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
-import { LLM_PRESET_NAMES } from "./llm-presets.js";
+import { LLM_VENDOR_NAMES } from "./llm-vendors.js";
 import { OpendrsError } from "./types.js";
 
 export const CONFIG_FILE = ".opendrs.yml";
@@ -371,7 +371,7 @@ export const configSchema = z.object({
   llm: z
     .object({
       enabled: z.boolean().default(false),
-      provider: z.enum(["anthropic", "openai", ...LLM_PRESET_NAMES]).default("anthropic"),
+      provider: z.enum(["anthropic", ...LLM_VENDOR_NAMES]).default("anthropic"),
       model: z.string().default("claude-sonnet-5"),
       baseUrl: z.string().optional(),
       apiKeyEnv: z.string().optional(),

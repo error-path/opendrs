@@ -105,7 +105,7 @@ paths:
 
 llm:
   enabled: false
-  provider: anthropic   # anthropic | openai | a built-in preset such as gemini or deepseek (see llm-judge.md)
+  provider: anthropic   # anthropic | openai | gemini | deepseek | ... (a built-in vendor) (see llm-judge.md)
   model: claude-sonnet-5
   # baseUrl: https://api.openai.com/v1
   # apiKeyEnv: MY_KEY_VAR   # a remote baseUrl or custom apiKeyEnv needs OPENDRS_TRUST_REPO_LLM=1 outside the Action; a localhost baseUrl gets no key without it

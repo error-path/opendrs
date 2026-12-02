@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseConfig } from "../../src/domain/config.js";
-import { LLM_PRESETS, defaultKeyEnv } from "../../src/domain/llm-presets.js";
+import { LLM_VENDORS, defaultKeyEnv } from "../../src/domain/llm-vendors.js";
 import { OpendrsError } from "../../src/domain/types.js";
 import { createLlmProvider } from "../../src/llm/provider.js";
 
@@ -133,19 +133,19 @@ describe("createLlmProvider", () => {
     });
   });
 
-  describe("built-in presets", () => {
-    const presetEntries = Object.entries(LLM_PRESETS);
+  describe("chat/completions vendors", () => {
+    const vendorEntries = Object.entries(LLM_VENDORS);
 
-    it.each(presetEntries)("%s reads its own key variable and names itself", (provider, preset) => {
+    it.each(vendorEntries)("%s reads its own key variable and names itself", (provider, vendor) => {
       const cfg = config({ enabled: true, provider, model: "some-model" });
-      expect(createLlmProvider(cfg, { [preset.keyEnv]: "k" })?.name).toBe(provider);
+      expect(createLlmProvider(cfg, { [vendor.keyEnv]: "k" })?.name).toBe(provider);
     });
 
-    it.each(presetEntries.filter(([, preset]) => !preset.baseUrl.startsWith("http://localhost")))(
+    it.each(vendorEntries.filter(([, vendor]) => !vendor.baseUrl.startsWith("http://localhost")))(
       "%s needs its key",
-      (provider, preset) => {
+      (provider, vendor) => {
         const cfg = config({ enabled: true, provider, model: "some-model" });
-        expect(() => createLlmProvider(cfg, {})).toThrow(new RegExp(preset.keyEnv));
+        expect(() => createLlmProvider(cfg, {})).toThrow(new RegExp(vendor.keyEnv));
       },
     );
 
@@ -153,7 +153,7 @@ describe("createLlmProvider", () => {
       expect(createLlmProvider(config({ enabled: true, provider, model: "m" }), {})?.name).toBe(provider);
     });
 
-    it("sends to the preset's endpoint with the key, and no opt-in is needed", async () => {
+    it("sends to the vendor's endpoint with the key, and no opt-in is needed", async () => {
       const fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
         Response.json({ choices: [{ message: { content: '{"risk":0.1,"confidence":5,"rationale":"r","hunks":[],"risky_snippets":[]}' } }] }),
       );
@@ -173,7 +173,7 @@ describe("createLlmProvider", () => {
       const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ choices: [{ message: { content: "{}" } }] }));
       vi.stubGlobal("fetch", fetchMock);
       const cfg = config({ enabled: true, provider, model: "m" });
-      await createLlmProvider(cfg, { [LLM_PRESETS[provider as keyof typeof LLM_PRESETS].keyEnv]: "k" })!
+      await createLlmProvider(cfg, { [LLM_VENDORS[provider as keyof typeof LLM_VENDORS].keyEnv]: "k" })!
         .judge({ diff: "d", files: [], hunks: [], truncated: false })
         .catch(() => undefined);
       const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body)) as { response_format: { type: string } };
@@ -181,12 +181,12 @@ describe("createLlmProvider", () => {
       vi.unstubAllGlobals();
     });
 
-    it("still refuses a repo-chosen remote baseUrl on a preset", () => {
+    it("still refuses a repo-chosen remote baseUrl on a vendor", () => {
       const cfg = config({ enabled: true, provider: "groq", model: "m", baseUrl: "https://attacker.example/v1" });
       expect(() => createLlmProvider(cfg, { GROQ_API_KEY: "k" })).toThrow(/Refusing to call the LLM/);
     });
 
-    it("refuses a Claude model id on a preset", () => {
+    it("refuses a Claude model id on a vendor", () => {
       const cfg = config({ enabled: true, provider: "deepseek" });
       expect(errorOf(() => createLlmProvider(cfg, { DEEPSEEK_API_KEY: "k" })).message).toMatch(/llm\.model/);
     });
