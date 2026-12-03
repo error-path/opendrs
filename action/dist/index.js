@@ -31714,7 +31714,9 @@ function llmVendor(provider) {
   return Object.hasOwn(LLM_VENDORS, provider) ? LLM_VENDORS[provider] : void 0;
 }
 function defaultKeyEnv(provider) {
-  return provider === "anthropic" ? "ANTHROPIC_API_KEY" : llmVendor(provider)?.keyEnv ?? "OPENAI_API_KEY";
+  if (provider === "anthropic") return "ANTHROPIC_API_KEY";
+  if (provider === "bedrock") return "AWS_BEARER_TOKEN_BEDROCK";
+  return llmVendor(provider)?.keyEnv ?? "OPENAI_API_KEY";
 }
 
 // src/llm/http.ts
@@ -31876,6 +31878,44 @@ function createAnthropicProvider(opts) {
   };
 }
 
+// src/llm/bedrock.ts
+function createBedrockProvider(opts) {
+  const url2 = endpointUrl(opts.baseUrl, `/model/${encodeURIComponent(opts.model)}/converse`);
+  const auth = opts.apiKey ? { authorization: `Bearer ${opts.apiKey}` } : {};
+  const post = async (system, user) => {
+    const reply = await postJson(
+      "Amazon Bedrock",
+      url2,
+      auth,
+      { system: [{ text: system }], messages: [{ role: "user", content: [{ text: user }] }] },
+      opts.apiKey
+    );
+    if (reply.stopReason !== "end_turn") {
+      throw new OpendrsError(`Amazon Bedrock did not finish the reply (stopReason: ${String(reply.stopReason)})`, "llm");
+    }
+    const text = (reply.output?.message?.content ?? []).map((contentBlock) => contentBlock.text ?? "").join("");
+    if (text === "") throw new OpendrsError("Amazon Bedrock returned no text", "llm");
+    return { text, usage: reply.usage };
+  };
+  return {
+    name: "bedrock",
+    async judge(input2) {
+      const { system, user } = buildMessages(input2);
+      const { text } = await post(system, user);
+      return parseJudgement(text, input2.files, input2.hunks, input2.truncated);
+    },
+    async verify(input2) {
+      const { system, user } = buildVerifyMessages(input2);
+      const { text, usage } = await post(system, user);
+      const files = [...new Set(input2.candidates.map((candidate) => candidate.file))];
+      return {
+        verdicts: parseVerification(text, input2.candidates, files),
+        usage: { inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0 }
+      };
+    }
+  };
+}
+
 // src/llm/chat-completions.ts
 function createChatCompletionsProvider(opts) {
   const url2 = endpointUrl(opts.baseUrl, "/chat/completions");
@@ -31936,6 +31976,10 @@ function untrustedSettings(baseUrl, apiKeyEnv, defaultKeyEnv2) {
     ...apiKeyEnv !== void 0 && apiKeyEnv !== defaultKeyEnv2 ? [`llm.apiKeyEnv (${apiKeyEnv})`] : []
   ];
 }
+function bedrockBaseUrl(region = "us-east-1") {
+  if (!/^[a-z0-9-]+$/.test(region)) throw new OpendrsError(`AWS_REGION is not a region name: "${region}"`, "llm");
+  return `https://bedrock-runtime.${region}.amazonaws.com`;
+}
 function createLlmProvider(config2, env = process.env) {
   const { enabled, provider, model, baseUrl, apiKeyEnv } = config2.llm;
   if (!enabled) return void 0;
@@ -31959,12 +32003,15 @@ function createLlmProvider(config2, env = process.env) {
       "llm"
     );
   }
-  if (!vendor) return createAnthropicProvider({ model, apiKey, baseUrl });
+  if (provider === "anthropic") return createAnthropicProvider({ model, apiKey, baseUrl });
   if (!baseUrl && model.startsWith("claude-")) {
     throw new OpendrsError(
       `llm.provider is ${provider} but llm.model is "${model}". Set llm.model to a model that ${provider} serves, or set llm.baseUrl to a gateway that serves it.`,
       "llm"
     );
+  }
+  if (!vendor) {
+    return createBedrockProvider({ baseUrl: baseUrl ?? bedrockBaseUrl(env.AWS_REGION || void 0), model, apiKey });
   }
   return createChatCompletionsProvider({
     name: provider,
@@ -32346,7 +32393,7 @@ var configSchema = external_exports.object({
   }).prefault({}),
   llm: external_exports.object({
     enabled: external_exports.boolean().default(false),
-    provider: external_exports.enum(["anthropic", ...LLM_VENDOR_NAMES]).default("anthropic"),
+    provider: external_exports.enum(["anthropic", "bedrock", ...LLM_VENDOR_NAMES]).default("anthropic"),
     model: external_exports.string().default("claude-sonnet-5"),
     baseUrl: external_exports.string().optional(),
     apiKeyEnv: external_exports.string().optional(),
