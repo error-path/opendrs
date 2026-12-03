@@ -15,8 +15,8 @@ export interface ChatCompletionsVendor {
 }
 
 /**
- * Every `llm.provider` that speaks chat/completions, keyed by its config name. Anthropic is not here:
- * it has its own protocol. Endpoints come from each vendor's own docs. Keys are region-locked for
+ * Every `llm.provider` that speaks chat/completions, keyed by its config name. Anthropic and Bedrock are not
+ * here: each has its own protocol. Endpoints come from each vendor's own docs. Keys are region-locked for
  * `qwen`, `zhipu` and `moonshot`: these entries use the international endpoint, so a mainland-China
  * key needs `llm.provider: openai` with its own `llm.baseUrl`.
  */
@@ -49,7 +49,7 @@ export const LLM_VENDOR_NAMES = Object.keys(LLM_VENDORS) as [keyof typeof LLM_VE
  * Looks up a chat/completions vendor by its `llm.provider` name.
  *
  * @param provider - The `llm.provider` value.
- * @returns The vendor, or undefined for `anthropic`, which has its own protocol.
+ * @returns The vendor, or undefined for `anthropic` and `bedrock`, which have their own protocols.
  */
 export function llmVendor(provider: string): ChatCompletionsVendor | undefined {
   return Object.hasOwn(LLM_VENDORS, provider) ? LLM_VENDORS[provider as keyof typeof LLM_VENDORS] : undefined;
@@ -59,8 +59,11 @@ export function llmVendor(provider: string): ChatCompletionsVendor | undefined {
  * Names the variable a provider's key is read from when `llm.apiKeyEnv` is not set.
  *
  * @param provider - The `llm.provider` value.
- * @returns `ANTHROPIC_API_KEY` for Anthropic, otherwise the vendor's own variable.
+ * @returns `ANTHROPIC_API_KEY` for Anthropic, `AWS_BEARER_TOKEN_BEDROCK` for Bedrock, otherwise the
+ * vendor's own variable.
  */
 export function defaultKeyEnv(provider: string): string {
-  return provider === "anthropic" ? "ANTHROPIC_API_KEY" : (llmVendor(provider)?.keyEnv ?? "OPENAI_API_KEY");
+  if (provider === "anthropic") return "ANTHROPIC_API_KEY";
+  if (provider === "bedrock") return "AWS_BEARER_TOKEN_BEDROCK";
+  return llmVendor(provider)?.keyEnv ?? "OPENAI_API_KEY";
 }

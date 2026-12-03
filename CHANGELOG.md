@@ -6,6 +6,8 @@ All notable changes to opendrs. Versions follow [Semantic Versioning](https://se
 
 ### Added
 
+- `llm.provider: bedrock` calls the Amazon Bedrock Converse API with a Bedrock API key
+  (`AWS_BEARER_TOKEN_BEDROCK`) in the `AWS_REGION` region. IAM (SigV4) credentials are not supported.
 - `llm.provider` accepts 18 more built-in OpenAI-compatible vendors: `gemini`, `deepseek`, `xai`,
   `mistral`, `groq`, `openrouter`, `together`, `fireworks`, `qwen`, `moonshot`, `zhipu`, `cohere`,
   `perplexity`, `cerebras`, `nebius`, `ollama`, `lmstudio` and `vllm`. Each has its own endpoint
@@ -22,6 +24,8 @@ All notable changes to opendrs. Versions follow [Semantic Versioning](https://se
   commit.
 - `calibrate`, `feedback` and `init` refuse to write outside the repository: a `model` path that is
   absolute or climbs out with `..`, or a target file or folder that is a symbolic link.
+- Trailing slashes in `llm.baseUrl`, module globs and incident path prefixes are trimmed in linear
+  time.
 - Two regular expressions that took quadratic time on long hostile lines (a `go.mod` `require`
   line, and a Java or Kotlin public declaration without a parenthesis) now run in linear time.
 

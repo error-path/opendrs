@@ -119,7 +119,7 @@ editor nor the AI review comments showed. See [the captain brief](docs/captain.m
 | Calibration and backtest | Fit the weights to your history and measure capture at 5 / 10 / 50 % gated | run on demand | [Calibration](docs/calibration.md) |
 | Hard blocks and safety rails | Blocked paths, binaries, submodules, self-modification guard, sampling, stale-approval checks | on | [Policy](docs/policy.md) |
 | Auto-approval | Approve green PRs after your AI review passes, then auto-merge or the merge queue | off | [Auto-approve guide](docs/auto-approve.md) |
-| LLM judge | Classifies every hunk into safe or risk categories; can only raise the score | off | [LLM judge](docs/llm-judge.md) |
+| LLM judge | Classifies every hunk into safe or risk categories; can only raise the score. Works with Anthropic, OpenAI, Amazon Bedrock and [other vendors](docs/llm-judge.md#providers), including local Ollama | off | [LLM judge](docs/llm-judge.md) |
 | `requireSafe` gate | Auto-approve only when the judge calls every hunk safe with enough confidence | off | [LLM judge](docs/llm-judge.md) |
 | Per-source policy | Human, bot or AI-agent PRs get their own stricter green, daily cap and track record | off | [Policy](docs/policy.md) |
 | Deferred review | A PR just above green lands now and gets a post-merge review | off | [Policy](docs/policy.md) |

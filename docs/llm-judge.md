@@ -1,6 +1,6 @@
 ---
 title: "LLM judge: optional semantic risk signal and safe-hunk gate"
-description: "How the optional opendrs LLM judge works: a prompted model returns an incident probability that can only raise the PR risk score, classifies every hunk into RADAR-style safe or risk categories, and can gate auto-approval. Configuration for Anthropic, OpenAI and OpenAI-compatible providers."
+description: "How the optional opendrs LLM judge works: a prompted model returns an incident probability that can only raise the PR risk score, classifies every hunk into RADAR-style safe or risk categories, and can gate auto-approval. Configuration for Anthropic, OpenAI, Amazon Bedrock, Gemini, DeepSeek, Ollama and other providers."
 ---
 
 # LLM judge (optional)
@@ -76,6 +76,11 @@ non-Anthropic server.
 | lmstudio | `http://localhost:1234/v1` | `LMSTUDIO_API_KEY` | local server, key optional |
 | vllm | `http://localhost:8000/v1` | `VLLM_API_KEY` | local server, key optional |
 
+**Amazon Bedrock** has its own protocol (Converse): set `provider: bedrock`, set `model` to a model
+or inference-profile id such as `us.anthropic.claude-sonnet-4-6`, and export a Bedrock API key as
+`AWS_BEARER_TOKEN_BEDROCK`. The region comes from `AWS_REGION` (default `us-east-1`). IAM access keys
+(SigV4) are not supported. This was not tested against a live account.
+
 The default structured-output request is `json_schema`. DeepSeek and Zhipu only accept
 `json_object`, so opendrs asks for that and checks the reply itself. Some providers support
 `json_schema` only on certain models (Groq, for one): if you get a 400, pick another model.
@@ -106,3 +111,34 @@ The `llm.semantic` and `llm.risk.*` signals sit alongside the git-derived ones l
 [Risk signals: what opendrs measures](signals.md). The other rules that apply before a PR is
 auto-approved are on [Auto-approve low-risk pull requests](auto-approve.md), and the full
 project is at the [README](https://github.com/error-path/opendrs).
+
+### Azure OpenAI and Vertex AI
+
+Both work with `provider: openai`, because each has an OpenAI-compatible endpoint of its own.
+
+**Azure OpenAI** (the v1 API). `model` is your deployment name. Don't add an `api-version`.
+
+```yaml
+llm:
+  enabled: true
+  provider: openai
+  model: YOUR-DEPLOYMENT
+  baseUrl: https://YOUR-RESOURCE.openai.azure.com/openai/v1
+  apiKeyEnv: AZURE_OPENAI_API_KEY
+```
+
+**Google Vertex AI**. `model` takes a `google/` prefix. The key is an access token from
+`gcloud auth print-access-token`, which expires after about an hour.
+
+```yaml
+llm:
+  enabled: true
+  provider: openai
+  model: google/gemini-2.5-flash
+  baseUrl: https://aiplatform.googleapis.com/v1/projects/YOUR-PROJECT/locations/global/endpoints/openapi
+  apiKeyEnv: VERTEX_ACCESS_TOKEN
+```
+
+Both set `baseUrl` and `apiKeyEnv`, so outside the Action they need `OPENDRS_TRUST_REPO_LLM=1`
+(above). In the Action, pass the key or token as `llm-api-key`. Neither setup was tested against a
+live account.

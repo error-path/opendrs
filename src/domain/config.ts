@@ -371,7 +371,7 @@ export const configSchema = z.object({
   llm: z
     .object({
       enabled: z.boolean().default(false),
-      provider: z.enum(["anthropic", ...LLM_VENDOR_NAMES]).default("anthropic"),
+      provider: z.enum(["anthropic", "bedrock", ...LLM_VENDOR_NAMES]).default("anthropic"),
       model: z.string().default("claude-sonnet-5"),
       baseUrl: z.string().optional(),
       apiKeyEnv: z.string().optional(),

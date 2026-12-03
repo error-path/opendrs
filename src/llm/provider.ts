@@ -2,6 +2,7 @@ import { OpendrsError, type LlmProvider } from "../domain/types.js";
 import type { OpendrsConfig } from "../domain/config.js";
 import { defaultKeyEnv, llmVendor } from "../domain/llm-vendors.js";
 import { createAnthropicProvider } from "./anthropic.js";
+import { createBedrockProvider } from "./bedrock.js";
 import { createChatCompletionsProvider } from "./chat-completions.js";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -35,6 +36,18 @@ function untrustedSettings(baseUrl: string | undefined, apiKeyEnv: string | unde
 }
 
 /**
+ * Names the Bedrock runtime endpoint of the user's AWS region.
+ *
+ * @param region - `AWS_REGION` from the user's environment, never from the repository.
+ * @returns The endpoint URL, in `us-east-1` when no region is set.
+ * @throws {@link OpendrsError} With code `llm` if the value is not a region name, so it cannot change the host.
+ */
+function bedrockBaseUrl(region = "us-east-1"): string {
+  if (!/^[a-z0-9-]+$/.test(region)) throw new OpendrsError(`AWS_REGION is not a region name: "${region}"`, "llm");
+  return `https://bedrock-runtime.${region}.amazonaws.com`;
+}
+
+/**
  * Creates the LLM provider from the config, after checking that the config may use the user's key.
  *
  * @param config - The loaded opendrs config. Outside the Action, it comes from the repository and
@@ -43,7 +56,7 @@ function untrustedSettings(baseUrl: string | undefined, apiKeyEnv: string | unde
  * A `localhost` `llm.baseUrl` is allowed without the opt-in, but then gets no API key: any process
  * can listen on a local port the repository picked.
  *
- * @returns The Anthropic provider, a chat/completions one (OpenAI, or another vendor such as `deepseek`),
+ * @returns The Anthropic or Bedrock provider, a chat/completions one (OpenAI, or another vendor such as `deepseek`),
  * or undefined when `llm.enabled` is false.
  * @throws {@link OpendrsError} With code `llm` if `llm.baseUrl` or `llm.apiKeyEnv` is refused, if
  * the key is missing (a server on localhost can run without one; so can any local server when the
@@ -79,8 +92,8 @@ export function createLlmProvider(config: OpendrsConfig, env: NodeJS.ProcessEnv 
     );
   }
 
-  // Anthropic is the one provider with its own protocol; every other name is a chat/completions vendor.
-  if (!vendor) return createAnthropicProvider({ model, apiKey, baseUrl });
+  // Anthropic and Bedrock have their own protocols; every other name is a chat/completions vendor.
+  if (provider === "anthropic") return createAnthropicProvider({ model, apiKey, baseUrl });
 
   // llm.model defaults to a Claude id; the vendor would reject it with an opaque 404.
   if (!baseUrl && model.startsWith("claude-")) {
@@ -88,6 +101,9 @@ export function createLlmProvider(config: OpendrsConfig, env: NodeJS.ProcessEnv 
       `llm.provider is ${provider} but llm.model is "${model}". Set llm.model to a model that ${provider} serves, or set llm.baseUrl to a gateway that serves it.`,
       "llm",
     );
+  }
+  if (!vendor) {
+    return createBedrockProvider({ baseUrl: baseUrl ?? bedrockBaseUrl(env.AWS_REGION || undefined), model, apiKey });
   }
   return createChatCompletionsProvider({
     name: provider,
