@@ -6,6 +6,8 @@ All notable changes to opendrs. Versions follow [Semantic Versioning](https://se
 
 ### Added
 
+- `llm.provider: bedrock` calls the Amazon Bedrock Converse API with a Bedrock API key
+  (`AWS_BEARER_TOKEN_BEDROCK`) in the `AWS_REGION` region. IAM (SigV4) credentials are not supported.
 - `llm.provider` accepts 18 more built-in OpenAI-compatible vendors: `gemini`, `deepseek`, `xai`,
   `mistral`, `groq`, `openrouter`, `together`, `fireworks`, `qwen`, `moonshot`, `zhipu`, `cohere`,
   `perplexity`, `cerebras`, `nebius`, `ollama`, `lmstudio` and `vllm`. Each has its own endpoint

@@ -76,6 +76,11 @@ non-Anthropic server.
 | lmstudio | `http://localhost:1234/v1` | `LMSTUDIO_API_KEY` | local server, key optional |
 | vllm | `http://localhost:8000/v1` | `VLLM_API_KEY` | local server, key optional |
 
+**Amazon Bedrock** has its own protocol (Converse): set `provider: bedrock`, set `model` to a model
+or inference-profile id such as `us.anthropic.claude-sonnet-4-6`, and export a Bedrock API key as
+`AWS_BEARER_TOKEN_BEDROCK`. The region comes from `AWS_REGION` (default `us-east-1`). IAM access keys
+(SigV4) are not supported. This was not tested against a live account.
+
 The default structured-output request is `json_schema`. DeepSeek and Zhipu only accept
 `json_object`, so opendrs asks for that and checks the reply itself. Some providers support
 `json_schema` only on certain models (Groq, for one): if you get a 400, pick another model.

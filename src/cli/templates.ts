@@ -246,7 +246,7 @@ content:
 # Optional LLM judge, one extra signal. The diff and PR text are treated as untrusted.
 llm:
   enabled: false
-  provider: anthropic   # anthropic | openai (any OpenAI-compatible endpoint) | gemini, deepseek, groq, ... (docs/llm-judge.md)
+  provider: anthropic   # anthropic | bedrock | openai (any OpenAI-compatible endpoint) | gemini, deepseek, groq, ... (docs/llm-judge.md)
   model: claude-sonnet-5
   # baseUrl: https://api.openai.com/v1   # for OpenAI-compatible servers (Azure, Ollama, vLLM)
   # apiKeyEnv: MY_KEY_VAR                # default: ANTHROPIC_API_KEY or OPENAI_API_KEY
