@@ -15,7 +15,7 @@ inputs:
     required: false
     default: "true"
   llm-api-key:
-    description: API key for the optional LLM judge, exported as ANTHROPIC_API_KEY or OPENAI_API_KEY (or llm.apiKeyEnv). Used only when llm.enabled is true in the config.
+    description: API key for the optional LLM judge, exported as the provider's own variable, such as ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY (or llm.apiKeyEnv). Used only when llm.enabled is true in the config.
     required: false
     default: ""
   comment:

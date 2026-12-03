@@ -47,9 +47,39 @@ Whether the category is safe is decided by opendrs from the category name, not b
 
 ## Providers
 
-For OpenAI or any OpenAI-compatible server (Azure OpenAI, Ollama, vLLM), set `provider: openai`,
+For OpenAI or any OpenAI-compatible server (Azure OpenAI, a gateway), set `provider: openai`,
 `model`, and `baseUrl`; the key is read from `OPENAI_API_KEY`, or from the variable named in
-`apiKeyEnv`. In the Action, pass the key as the `llm-api-key` input. The diff is sent to the
+`apiKeyEnv`.
+
+These providers have built in endpoints, so you only set `provider`, `model` and export the key.
+`model` has no default for them: the default is a Claude id, which opendrs refuses to send to a
+non-Anthropic server.
+
+| provider | Endpoint | Key variable | Notes |
+| :--- | :--- | :--- | :--- |
+| gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | `GEMINI_API_KEY` | |
+| deepseek | `https://api.deepseek.com` | `DEEPSEEK_API_KEY` | json_object mode |
+| xai | `https://api.x.ai/v1` | `XAI_API_KEY` | |
+| mistral | `https://api.mistral.ai/v1` | `MISTRAL_API_KEY` | |
+| groq | `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | |
+| openrouter | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | |
+| together | `https://api.together.xyz/v1` | `TOGETHER_API_KEY` | |
+| fireworks | `https://api.fireworks.ai/inference/v1` | `FIREWORKS_API_KEY` | |
+| qwen | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | `DASHSCOPE_API_KEY` | international endpoint; China keys need `provider: openai` and `baseUrl` |
+| moonshot | `https://api.moonshot.ai/v1` | `MOONSHOT_API_KEY` | international endpoint; China keys need `provider: openai` and `baseUrl` |
+| zhipu | `https://api.z.ai/api/paas/v4` | `ZAI_API_KEY` | json_object mode; international endpoint |
+| cohere | `https://api.cohere.ai/compatibility/v1` | `COHERE_API_KEY` | |
+| perplexity | `https://api.perplexity.ai` | `PERPLEXITY_API_KEY` | |
+| cerebras | `https://api.cerebras.ai/v1` | `CEREBRAS_API_KEY` | |
+| nebius | `https://api.tokenfactory.nebius.com/v1` | `NEBIUS_API_KEY` | |
+| ollama | `http://localhost:11434/v1` | `OLLAMA_API_KEY` | local server, key optional |
+| lmstudio | `http://localhost:1234/v1` | `LMSTUDIO_API_KEY` | local server, key optional |
+| vllm | `http://localhost:8000/v1` | `VLLM_API_KEY` | local server, key optional |
+
+The default structured-output request is `json_schema`. DeepSeek and Zhipu only accept
+`json_object`, so opendrs asks for that and checks the reply itself. Some providers support
+`json_schema` only on certain models (Groq, for one): if you get a 400, pick another model.
+These endpoints were checked against each vendor's documentation but not against a live account. In the Action, pass the key as the `llm-api-key` input. The diff is sent to the
 provider you configure. If the call fails, the signal is `unknown`, and the PR cannot be
 auto-approved on that run.
 

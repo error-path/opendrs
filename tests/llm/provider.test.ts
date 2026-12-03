@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseConfig } from "../../src/domain/config.js";
+import { LLM_VENDORS, defaultKeyEnv } from "../../src/domain/llm-vendors.js";
 import { OpendrsError } from "../../src/domain/types.js";
 import { createLlmProvider } from "../../src/llm/provider.js";
 
@@ -129,6 +130,71 @@ describe("createLlmProvider", () => {
 
     it("does not require a key for a local Anthropic-compatible server without the opt-in", () => {
       expect(createLlmProvider(config({ enabled: true, baseUrl: "http://localhost:9999" }), {})?.name).toBe("anthropic");
+    });
+  });
+
+  describe("chat/completions vendors", () => {
+    const vendorEntries = Object.entries(LLM_VENDORS);
+
+    it.each(vendorEntries)("%s reads its own key variable and names itself", (provider, vendor) => {
+      const cfg = config({ enabled: true, provider, model: "some-model" });
+      expect(createLlmProvider(cfg, { [vendor.keyEnv]: "k" })?.name).toBe(provider);
+    });
+
+    it.each(vendorEntries.filter(([, vendor]) => !vendor.baseUrl.startsWith("http://localhost")))(
+      "%s needs its key",
+      (provider, vendor) => {
+        const cfg = config({ enabled: true, provider, model: "some-model" });
+        expect(() => createLlmProvider(cfg, {})).toThrow(new RegExp(vendor.keyEnv));
+      },
+    );
+
+    it.each(["ollama", "lmstudio", "vllm"])("%s runs without a key", (provider) => {
+      expect(createLlmProvider(config({ enabled: true, provider, model: "m" }), {})?.name).toBe(provider);
+    });
+
+    it("sends to the vendor's endpoint with the key, and no opt-in is needed", async () => {
+      const fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
+        Response.json({ choices: [{ message: { content: '{"risk":0.1,"confidence":5,"rationale":"r","hunks":[],"risky_snippets":[]}' } }] }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      const cfg = config({ enabled: true, provider: "groq", model: "m" });
+      await createLlmProvider(cfg, { GROQ_API_KEY: "secret" })!.judge({ diff: "d", files: [], hunks: [], truncated: false });
+      const [url, init] = fetchMock.mock.calls[0]!;
+      expect(url).toBe("https://api.groq.com/openai/v1/chat/completions");
+      expect((init.headers as Record<string, string>).authorization).toBe("Bearer secret");
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ["deepseek", "json_object"],
+      ["gemini", "json_schema"],
+    ])("%s asks for %s", async (provider, type) => {
+      const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ choices: [{ message: { content: "{}" } }] }));
+      vi.stubGlobal("fetch", fetchMock);
+      const cfg = config({ enabled: true, provider, model: "m" });
+      await createLlmProvider(cfg, { [LLM_VENDORS[provider as keyof typeof LLM_VENDORS].keyEnv]: "k" })!
+        .judge({ diff: "d", files: [], hunks: [], truncated: false })
+        .catch(() => undefined);
+      const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body)) as { response_format: { type: string } };
+      expect(body.response_format.type).toBe(type);
+      vi.unstubAllGlobals();
+    });
+
+    it("still refuses a repo-chosen remote baseUrl on a vendor", () => {
+      const cfg = config({ enabled: true, provider: "groq", model: "m", baseUrl: "https://attacker.example/v1" });
+      expect(() => createLlmProvider(cfg, { GROQ_API_KEY: "k" })).toThrow(/Refusing to call the LLM/);
+    });
+
+    it("refuses a Claude model id on a vendor", () => {
+      const cfg = config({ enabled: true, provider: "deepseek" });
+      expect(errorOf(() => createLlmProvider(cfg, { DEEPSEEK_API_KEY: "k" })).message).toMatch(/llm\.model/);
+    });
+
+    it("exposes the key variable name for the Action", () => {
+      expect(defaultKeyEnv("gemini")).toBe("GEMINI_API_KEY");
+      expect(defaultKeyEnv("openai")).toBe("OPENAI_API_KEY");
+      expect(defaultKeyEnv("anthropic")).toBe("ANTHROPIC_API_KEY");
     });
   });
 

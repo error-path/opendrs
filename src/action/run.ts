@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { renderBriefMarkdown } from "../brief/render.js";
 import { selfCheckItems } from "../brief/selfcheck.js";
 import { CONFIG_FILE, loadConfig, type OpendrsConfig } from "../domain/config.js";
+import { defaultKeyEnv } from "../domain/llm-vendors.js";
 import type { Decision, ModelWeights, Tier } from "../domain/types.js";
 import { OpendrsError } from "../domain/types.js";
 import { scoreDiff } from "../engine.js";
@@ -119,8 +120,7 @@ async function loadSettings(dependencies: ActionDeps, base: string): Promise<{ c
   return model === undefined ? { config } : { config, model };
 }
 
-const llmKeyEnv = (config: OpendrsConfig) =>
-  config.llm.apiKeyEnv ?? (config.llm.provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY");
+const llmKeyEnv = (config: OpendrsConfig) => config.llm.apiKeyEnv ?? defaultKeyEnv(config.llm.provider);
 
 /**
  * Whether GitHub maps the head commit's author email to the account that opened the PR (the

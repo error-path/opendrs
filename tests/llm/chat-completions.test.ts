@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createOpenAiProvider } from "../../src/llm/openai.js";
+import { createChatCompletionsProvider } from "../../src/llm/chat-completions.js";
 import { JUDGEMENT_SCHEMA } from "../../src/llm/schema.js";
 import { VERIFY_SCHEMA, VERIFY_SYSTEM_PROMPT } from "../../src/llm/verify.js";
 
 const KEY = "sk-openai-SECRET";
+const server = { name: "openai", baseUrl: "https://api.openai.com/v1" };
 const input = { title: "t", diff: "[hunk 1]\n+x", files: ["src/a.ts"], hunks: [{ id: 1, file: "src/a.ts", line: 1 }], truncated: false };
 const reply = JSON.stringify({ risk: 0.6, confidence: 9, rationale: "drops auth check", hunks: [{ hunk: 1, category: "security", confidence: 9, reason: "auth" }], risky_snippets: [] });
 const completion = (content: string) => Response.json({ choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] });
@@ -15,11 +16,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("openai-compatible provider", () => {
+describe("chat/completions provider", () => {
   it("posts chat/completions with the strict judge schema and parses the message content", async () => {
     fetchMock.mockResolvedValue(completion(reply));
 
-    const j = await createOpenAiProvider({ model: "gpt-x", apiKey: KEY }).judge(input);
+    const j = await createChatCompletionsProvider({ ...server, model: "gpt-x", apiKey: KEY }).judge(input);
 
     expect(j.risk).toBe(0.6);
     expect(j.hunks).toEqual([{ file: "src/a.ts", line: 1, category: "security", safe: false, confidence: 9, reason: "auth" }]);
@@ -36,9 +37,17 @@ describe("openai-compatible provider", () => {
     expect(body.messages.map((m: { role: string }) => m.role)).toEqual(["system", "user"]);
   });
 
+  it("asks for json_object when the vendor only supports that, and names itself after the vendor", async () => {
+    fetchMock.mockResolvedValue(completion(reply));
+    const provider = createChatCompletionsProvider({ name: "deepseek", baseUrl: "https://api.deepseek.com", model: "m", apiKey: KEY, structuredOutput: "json_object" });
+    await provider.judge(input);
+    expect(provider.name).toBe("deepseek");
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body as string).response_format).toEqual({ type: "json_object" });
+  });
+
   it("talks to a local server without a key", async () => {
     fetchMock.mockResolvedValue(completion(reply));
-    await createOpenAiProvider({ model: "llama3", baseUrl: "http://localhost:11434/v1/" }).judge(input);
+    await createChatCompletionsProvider({ name: "ollama", model: "llama3", baseUrl: "http://localhost:11434/v1/" }).judge(input);
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("http://localhost:11434/v1/chat/completions");
     expect(init.headers).not.toHaveProperty("authorization");
@@ -48,24 +57,24 @@ describe("openai-compatible provider", () => {
     fetchMock
       .mockResolvedValueOnce(Response.json({ error: { message: "busy" } }, { status: 502, headers: { "retry-after": "0" } }))
       .mockResolvedValueOnce(completion(reply));
-    await createOpenAiProvider({ model: "gpt-x", apiKey: KEY }).judge(input);
+    await createChatCompletionsProvider({ ...server, model: "gpt-x", apiKey: KEY }).judge(input);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("fails clearly when the reply has no message content", async () => {
     fetchMock.mockResolvedValue(Response.json({ choices: [] }));
-    await expect(createOpenAiProvider({ model: "gpt-x", apiKey: KEY }).judge(input)).rejects.toThrow(/no message content/);
+    await expect(createChatCompletionsProvider({ ...server, model: "gpt-x", apiKey: KEY }).judge(input)).rejects.toThrow(/no message content/);
   });
 });
 
-describe("openai-compatible provider verify", () => {
+describe("chat/completions provider verify", () => {
   const candidate = { id: "hunk:src/a.ts:1", kind: "hunk" as const, file: "src/a.ts", line: 1, text: "edits a fix", excerpt: "+x", status: "unknown" as const };
   const verifyInput = { candidates: [candidate], partners: {} };
   const verdicts = JSON.stringify({ verdicts: [{ candidate: 1, action: "keep", droppedClass: null, status: "pre_existing", citedLine: null, reason: "r" }] });
 
   it("posts the strict verify schema and returns verdicts with usage", async () => {
     fetchMock.mockResolvedValue(Response.json({ choices: [{ index: 0, message: { role: "assistant", content: verdicts }, finish_reason: "stop" }], usage: { prompt_tokens: 300, completion_tokens: 40 } }));
-    const out = await createOpenAiProvider({ model: "gpt-x", apiKey: KEY }).verify!(verifyInput);
+    const out = await createChatCompletionsProvider({ ...server, model: "gpt-x", apiKey: KEY }).verify!(verifyInput);
     expect(out).toEqual({ verdicts: [{ id: candidate.id, action: "keep", status: "pre_existing", reason: "r" }], usage: { inputTokens: 300, outputTokens: 40 } });
     const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
     expect(body.response_format).toEqual({ type: "json_schema", json_schema: { name: "verification", schema: VERIFY_SCHEMA, strict: true } });
@@ -74,6 +83,6 @@ describe("openai-compatible provider verify", () => {
 
   it("fails clearly when the reply has no message content", async () => {
     fetchMock.mockResolvedValue(Response.json({ choices: [] }));
-    await expect(createOpenAiProvider({ model: "gpt-x", apiKey: KEY }).verify!(verifyInput)).rejects.toThrow(/no message content/);
+    await expect(createChatCompletionsProvider({ ...server, model: "gpt-x", apiKey: KEY }).verify!(verifyInput)).rejects.toThrow(/no message content/);
   });
 });
