@@ -1,6 +1,6 @@
 ---
 title: "LLM judge: optional semantic risk signal and safe-hunk gate"
-description: "How the optional opendrs LLM judge works: a prompted model returns an incident probability that can only raise the PR risk score, classifies every hunk into RADAR-style safe or risk categories, and can gate auto-approval. Configuration for Anthropic, OpenAI and OpenAI-compatible providers."
+description: "How the optional opendrs LLM judge works: a prompted model returns an incident probability that can only raise the PR risk score, classifies every hunk into RADAR-style safe or risk categories, and can gate auto-approval. Configuration for Anthropic, OpenAI, Amazon Bedrock, Gemini, DeepSeek, Ollama and other providers."
 ---
 
 # LLM judge (optional)
