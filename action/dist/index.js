@@ -29359,10 +29359,10 @@ function moduleUnderRoot(path, root, prefixes) {
 }
 function moduleViaGlobs(path, globs2) {
   let best;
-  for (const g of globs2) {
-    if (!matchGlob(g, path)) continue;
-    const star = g.indexOf("*");
-    const prefix = trimTrailingSlashes(star < 0 ? g : g.slice(0, star));
+  for (const glob of globs2) {
+    if (!matchGlob(glob, path)) continue;
+    const star = glob.indexOf("*");
+    const prefix = trimTrailingSlashes(star < 0 ? glob : glob.slice(0, star));
     if (best === void 0 || prefix.length > best.length) best = prefix;
   }
   return best;

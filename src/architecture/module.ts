@@ -44,10 +44,10 @@ function moduleUnderRoot(path: string, root: string, prefixes: readonly string[]
 /** Step 1 (spec §3): the longest matching glob's literal prefix, the part before its first `*`; undefined when none match. */
 function moduleViaGlobs(path: string, globs: readonly string[]): string | undefined {
   let best: string | undefined;
-  for (const g of globs) {
-    if (!matchGlob(g, path)) continue;
-    const star = g.indexOf("*");
-    const prefix = trimTrailingSlashes(star < 0 ? g : g.slice(0, star));
+  for (const glob of globs) {
+    if (!matchGlob(glob, path)) continue;
+    const star = glob.indexOf("*");
+    const prefix = trimTrailingSlashes(star < 0 ? glob : glob.slice(0, star));
     if (best === undefined || prefix.length > best.length) best = prefix;
   }
   return best;
