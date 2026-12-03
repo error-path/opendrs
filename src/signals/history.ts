@@ -1,4 +1,5 @@
 import type { ChangedFile, CommitInfo, Evidence, HistoryIndex, Incident, ScoringContext, Signal, SignalProvider } from "../domain/types.js";
+import { trimTrailingSlashes } from "../domain/paths.js";
 import { INCIDENTS_FILE, loadIncidents, parseIncidents } from "../model/label.js";
 import { asOfOrNow, countedFiles, historyAvailable, historyPath, plural, shallowAware, topEvidence, unknown } from "./util.js";
 
@@ -122,7 +123,7 @@ function makeEvent(time: number | undefined, label: string, files: string[], pre
     time,
     label,
     files: new Set(files),
-    prefixes: prefixes.map((p) => p.replace(/\/+$/, "")).filter(Boolean),
+    prefixes: prefixes.map(trimTrailingSlashes).filter(Boolean),
   };
 }
 

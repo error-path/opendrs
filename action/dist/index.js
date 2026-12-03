@@ -29318,6 +29318,13 @@ var detectCoupling = async (ctx) => {
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join, resolve as resolvePath } from "node:path";
 
+// src/domain/paths.ts
+function trimTrailingSlashes(text) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "/") end--;
+  return text.slice(0, end);
+}
+
 // src/graph/path-util.ts
 import { posix } from "node:path";
 var dirOf = (p) => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
@@ -29352,10 +29359,10 @@ function moduleUnderRoot(path, root, prefixes) {
 }
 function moduleViaGlobs(path, globs2) {
   let best;
-  for (const g of globs2) {
-    if (!matchGlob(g, path)) continue;
-    const star = g.indexOf("*");
-    const prefix = (star < 0 ? g : g.slice(0, star)).replace(/\/+$/, "");
+  for (const glob of globs2) {
+    if (!matchGlob(glob, path)) continue;
+    const star = glob.indexOf("*");
+    const prefix = trimTrailingSlashes(star < 0 ? glob : glob.slice(0, star));
     if (best === void 0 || prefix.length > best.length) best = prefix;
   }
   return best;
@@ -33096,7 +33103,7 @@ function makeEvent(time3, label, files, prefixes) {
     time: time3,
     label,
     files: new Set(files),
-    prefixes: prefixes.map((p) => p.replace(/\/+$/, "")).filter(Boolean)
+    prefixes: prefixes.map(trimTrailingSlashes).filter(Boolean)
   };
 }
 var cache2 = /* @__PURE__ */ new WeakMap();
