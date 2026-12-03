@@ -1,5 +1,5 @@
 import { OpendrsError, type LlmProvider } from "../domain/types.js";
-import { postJson } from "./http.js";
+import { endpointUrl, postJson } from "./http.js";
 import { parseJudgement } from "./parse.js";
 import { buildMessages } from "./prompt.js";
 import { JUDGEMENT_SCHEMA } from "./schema.js";
@@ -33,7 +33,7 @@ interface MessagesResponse {
  * @returns The provider for the judge and the verification pass.
  */
 export function createAnthropicProvider(opts: { model: string; apiKey?: string; baseUrl?: string }): LlmProvider {
-  const url = `${(opts.baseUrl ?? ANTHROPIC_DEFAULT_BASE_URL).replace(/\/+$/, "")}/v1/messages`;
+  const url = endpointUrl(opts.baseUrl ?? ANTHROPIC_DEFAULT_BASE_URL, "/v1/messages");
   const auth: Record<string, string> = opts.apiKey ? { "x-api-key": opts.apiKey } : {};
   const samplingFor = (schema: unknown) => {
     const outputConfig = {

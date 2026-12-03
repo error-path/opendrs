@@ -1,6 +1,6 @@
 import type { StructuredOutputMode } from "../domain/llm-vendors.js";
 import { OpendrsError, type LlmProvider } from "../domain/types.js";
-import { postJson } from "./http.js";
+import { endpointUrl, postJson } from "./http.js";
 import { parseJudgement } from "./parse.js";
 import { buildMessages } from "./prompt.js";
 import { JUDGEMENT_SCHEMA } from "./schema.js";
@@ -32,7 +32,7 @@ export interface ChatCompletionsOptions {
  * @returns The provider for the judge and the verification pass.
  */
 export function createChatCompletionsProvider(opts: ChatCompletionsOptions): LlmProvider {
-  const url = `${opts.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+  const url = endpointUrl(opts.baseUrl, "/chat/completions");
   const auth: Record<string, string> = opts.apiKey ? { authorization: `Bearer ${opts.apiKey}` } : {};
 
   const post = (system: string, user: string, name: string, schema: unknown) =>

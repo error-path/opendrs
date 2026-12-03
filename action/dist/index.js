@@ -31742,6 +31742,11 @@ async function attempt(label, url2, init) {
     clearTimeout(timer);
   }
 }
+function endpointUrl(baseUrl, path) {
+  let end = baseUrl.length;
+  while (end > 0 && baseUrl[end - 1] === "/") end--;
+  return `${baseUrl.slice(0, end)}${path}`;
+}
 async function postJson(label, url2, headers, body, secret) {
   const redact = (e) => secret ? new OpendrsError(e.message.replaceAll(secret, "[redacted]"), "llm") : e;
   const init = { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) };
@@ -31815,7 +31820,7 @@ var VERIFY_MAX_TOKENS = 8e3;
 var ACCEPTS_TEMPERATURE = /claude-(?:3[\w.-]*|(?:opus|sonnet|haiku)-4(?:-[0-6])?(?:[-@]\d{8})?)$/;
 var LACKS_STRUCTURED_OUTPUTS = /claude-(?:3[\w.-]*|(?:opus|sonnet|haiku)-4(?:-0)?(?:[-@]\d{8})?)$/;
 function createAnthropicProvider(opts) {
-  const url2 = `${(opts.baseUrl ?? ANTHROPIC_DEFAULT_BASE_URL).replace(/\/+$/, "")}/v1/messages`;
+  const url2 = endpointUrl(opts.baseUrl ?? ANTHROPIC_DEFAULT_BASE_URL, "/v1/messages");
   const auth = opts.apiKey ? { "x-api-key": opts.apiKey } : {};
   const samplingFor = (schema) => {
     const outputConfig = {
@@ -31866,7 +31871,7 @@ function createAnthropicProvider(opts) {
 
 // src/llm/chat-completions.ts
 function createChatCompletionsProvider(opts) {
-  const url2 = `${opts.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+  const url2 = endpointUrl(opts.baseUrl, "/chat/completions");
   const auth = opts.apiKey ? { authorization: `Bearer ${opts.apiKey}` } : {};
   const post = (system, user, name, schema) => postJson(
     "OpenAI-compatible API",

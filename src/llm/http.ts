@@ -39,6 +39,20 @@ async function attempt(label: string, url: string, init: RequestInit): Promise<{
 }
 
 /**
+ * Joins a server's base URL and an endpoint path.
+ *
+ * @param baseUrl - The server URL, which may end in any number of slashes. It comes from the config.
+ * @param path - The endpoint path, starting with `/`, such as `/chat/completions`.
+ * @returns The full URL with exactly one slash between the two. Slashes are trimmed in a loop, not by a
+ * regex: `/\/+$/` is quadratic on a long run of slashes.
+ */
+export function endpointUrl(baseUrl: string, path: string): string {
+  let end = baseUrl.length;
+  while (end > 0 && baseUrl[end - 1] === "/") end--;
+  return `${baseUrl.slice(0, end)}${path}`;
+}
+
+/**
  * POST JSON with a 60 s timeout per attempt and one retry on 429/5xx.
  * `secret` is scrubbed from every error message, in case an API echoes the key back.
  */
