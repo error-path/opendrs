@@ -1,4 +1,5 @@
 import type { OpendrsConfig } from "../domain/config.js";
+import { trimTrailingSlashes } from "../domain/paths.js";
 import { languageOf } from "../graph/imports.js";
 import { dirOf } from "../graph/path-util.js";
 import { matchGlob } from "../git/glob.js";
@@ -46,7 +47,7 @@ function moduleViaGlobs(path: string, globs: readonly string[]): string | undefi
   for (const g of globs) {
     if (!matchGlob(g, path)) continue;
     const star = g.indexOf("*");
-    const prefix = (star < 0 ? g : g.slice(0, star)).replace(/\/+$/, "");
+    const prefix = trimTrailingSlashes(star < 0 ? g : g.slice(0, star));
     if (best === undefined || prefix.length > best.length) best = prefix;
   }
   return best;
