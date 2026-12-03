@@ -106,3 +106,34 @@ The `llm.semantic` and `llm.risk.*` signals sit alongside the git-derived ones l
 [Risk signals: what opendrs measures](signals.md). The other rules that apply before a PR is
 auto-approved are on [Auto-approve low-risk pull requests](auto-approve.md), and the full
 project is at the [README](https://github.com/error-path/opendrs).
+
+### Azure OpenAI and Vertex AI
+
+Both work with `provider: openai`, because each has an OpenAI-compatible endpoint of its own.
+
+**Azure OpenAI** (the v1 API). `model` is your deployment name. Don't add an `api-version`.
+
+```yaml
+llm:
+  enabled: true
+  provider: openai
+  model: YOUR-DEPLOYMENT
+  baseUrl: https://YOUR-RESOURCE.openai.azure.com/openai/v1
+  apiKeyEnv: AZURE_OPENAI_API_KEY
+```
+
+**Google Vertex AI**. `model` takes a `google/` prefix. The key is an access token from
+`gcloud auth print-access-token`, which expires after about an hour.
+
+```yaml
+llm:
+  enabled: true
+  provider: openai
+  model: google/gemini-2.5-flash
+  baseUrl: https://aiplatform.googleapis.com/v1/projects/YOUR-PROJECT/locations/global/endpoints/openapi
+  apiKeyEnv: VERTEX_ACCESS_TOKEN
+```
+
+Both set `baseUrl` and `apiKeyEnv`, so outside the Action they need `OPENDRS_TRUST_REPO_LLM=1`
+(above). In the Action, pass the key or token as `llm-api-key`. Neither setup was tested against a
+live account.
