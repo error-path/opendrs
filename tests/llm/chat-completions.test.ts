@@ -20,11 +20,11 @@ describe("chat/completions provider", () => {
   it("posts chat/completions with the strict judge schema and parses the message content", async () => {
     fetchMock.mockResolvedValue(completion(reply));
 
-    const j = await createChatCompletionsProvider({ ...server, model: "gpt-x", apiKey: KEY }).judge(input);
+    const judgement = await createChatCompletionsProvider({ ...server, model: "gpt-x", apiKey: KEY }).judge(input);
 
-    expect(j.risk).toBe(0.6);
-    expect(j.hunks).toEqual([{ file: "src/a.ts", line: 1, category: "security", safe: false, confidence: 9, reason: "auth" }]);
-    expect(j.truncated).toBe(false);
+    expect(judgement.risk).toBe(0.6);
+    expect(judgement.hunks).toEqual([{ file: "src/a.ts", line: 1, category: "security", safe: false, confidence: 9, reason: "auth" }]);
+    expect(judgement.truncated).toBe(false);
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("https://api.openai.com/v1/chat/completions");
     expect(init.headers).toMatchObject({ authorization: `Bearer ${KEY}`, "content-type": "application/json" });
@@ -74,8 +74,8 @@ describe("chat/completions provider verify", () => {
 
   it("posts the strict verify schema and returns verdicts with usage", async () => {
     fetchMock.mockResolvedValue(Response.json({ choices: [{ index: 0, message: { role: "assistant", content: verdicts }, finish_reason: "stop" }], usage: { prompt_tokens: 300, completion_tokens: 40 } }));
-    const out = await createChatCompletionsProvider({ ...server, model: "gpt-x", apiKey: KEY }).verify!(verifyInput);
-    expect(out).toEqual({ verdicts: [{ id: candidate.id, action: "keep", status: "pre_existing", reason: "r" }], usage: { inputTokens: 300, outputTokens: 40 } });
+    const verification = await createChatCompletionsProvider({ ...server, model: "gpt-x", apiKey: KEY }).verify!(verifyInput);
+    expect(verification).toEqual({ verdicts: [{ id: candidate.id, action: "keep", status: "pre_existing", reason: "r" }], usage: { inputTokens: 300, outputTokens: 40 } });
     const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
     expect(body.response_format).toEqual({ type: "json_schema", json_schema: { name: "verification", schema: VERIFY_SCHEMA, strict: true } });
     expect(body.messages[0]).toEqual({ role: "system", content: VERIFY_SYSTEM_PROMPT });
