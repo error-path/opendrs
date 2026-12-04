@@ -20,6 +20,9 @@ permissions:
 jobs:
   opendrs:
     name: Score, label and approve
+    # Dependabot-triggered runs get no Actions secrets, so the app token cannot be minted. Skipping the
+    # job, not just that step, also keeps GITHUB_TOKEN from approving these PRs.
+    if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     # GITHUB_TOKEN only checks out and, on fork PRs, comments; the opendrs-bot app token below does
     # the rest, including enabling auto-merge. Write access is granted here, not at the top level.
