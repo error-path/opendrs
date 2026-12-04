@@ -224,10 +224,10 @@ describe("local servers on the Anthropic and Bedrock protocols", () => {
 
 describe("the default Bedrock model and AWS_REGION", () => {
   const defaultBedrock = config({ enabled: true, provider: "bedrock" });
-  const urlFor = async (region: string | undefined) => {
+  const urlFor = async (region: string | undefined, bedrockConfig = defaultBedrock) => {
     const fetchMock = vi.fn().mockRejectedValue(new Error("stop"));
     vi.stubGlobal("fetch", fetchMock);
-    await createLlmProvider(defaultBedrock, { AWS_BEARER_TOKEN_BEDROCK: "k", AWS_REGION: region })!
+    await createLlmProvider(bedrockConfig, { AWS_BEARER_TOKEN_BEDROCK: "k", AWS_REGION: region })!
       .judge({ diff: "d", files: [], hunks: [], truncated: false })
       .catch(() => undefined);
     vi.unstubAllGlobals();
@@ -241,6 +241,11 @@ describe("the default Bedrock model and AWS_REGION", () => {
     ["ap-southeast-2", "au"],
   ])("uses the inference profile of region %s", async (region, geography) => {
     expect(await urlFor(region)).toContain(`/model/${geography}.anthropic.claude-sonnet-5-5/converse`);
+  });
+
+  it("keeps the default's ID when the user set it themselves", async () => {
+    const explicit = config({ enabled: true, provider: "bedrock", model: "us.anthropic.claude-sonnet-5-5" });
+    expect(await urlFor("eu-west-1", explicit)).toContain("/model/us.anthropic.claude-sonnet-5-5/converse");
   });
 
   it.each(["ap-south-1", "us-gov-west-1"])("asks for llm.model in %s, which has no such profile", (region) => {

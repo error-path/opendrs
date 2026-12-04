@@ -394,6 +394,8 @@ export const configSchema = z.object({
     .transform((llm) => ({
       ...llm,
       model: llm.model ?? (llm.baseUrl === undefined ? defaultModel(llm.provider) : undefined) ?? "claude-sonnet-5",
+      /** Computed, never read from the file: only a model opendrs chose may be swapped for another. */
+      isModelDefault: llm.model === undefined,
     }))
     .prefault({}),
   history: z
