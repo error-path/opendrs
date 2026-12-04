@@ -1,6 +1,6 @@
 import { OpendrsError, type LlmProvider } from "../domain/types.js";
 import type { OpendrsConfig } from "../domain/config.js";
-import { defaultKeyEnv, llmVendor } from "../domain/llm-vendors.js";
+import { defaultKeyEnv, defaultModel, llmVendor } from "../domain/llm-vendors.js";
 import { createAnthropicProvider } from "./anthropic.js";
 import { createBedrockProvider } from "./bedrock.js";
 import { createChatCompletionsProvider } from "./chat-completions.js";
@@ -50,6 +50,32 @@ function bedrockBaseUrl(region = "us-east-1"): string {
 }
 
 /**
+ * Picks the form of the default Bedrock model that can be called from a region. Each geography has
+ * its own inference profile (AWS model card, read 2026-12-04). The `global.` profile is never
+ * chosen: it may send the diff outside the user's geography.
+ *
+ * @param model - The configured model. Anything but the default is the user's choice and is kept.
+ * @param region - `AWS_REGION` from the user's environment.
+ * @returns The model ID to call.
+ * @throws {@link OpendrsError} With code `llm` if the default model has no profile for the region.
+ */
+function bedrockModel(model: string, region = "us-east-1"): string {
+  const fallback = defaultModel("bedrock")!;
+  if (model !== fallback) return model;
+  const geography = /^(us|ca)-(?!gov)/.test(region)
+    ? "us"
+    : region.startsWith("eu-")
+      ? "eu"
+      : region === "ap-southeast-2" || region === "ap-southeast-4"
+        ? "au"
+        : undefined;
+  if (geography === undefined) {
+    throw new OpendrsError(`The default Bedrock model cannot be called from ${region}. Set llm.model to a model or inference-profile id of that region.`, "llm");
+  }
+  return fallback.replace(/^us\./, `${geography}.`);
+}
+
+/**
  * Creates the LLM provider from the config, after checking that the config may use the user's key.
  *
  * @param config - The loaded opendrs config. Outside the Action, it comes from the repository and
@@ -94,8 +120,9 @@ export function createLlmProvider(config: OpendrsConfig, env: NodeJS.ProcessEnv 
     );
   }
 
+  const timeoutMs = isLocal(baseUrl ?? vendor?.baseUrl) ? LOCAL_TIMEOUT_MS : undefined;
   // Anthropic and Bedrock have their own protocols; every other name is a chat/completions vendor.
-  if (provider === "anthropic") return createAnthropicProvider({ model, apiKey, baseUrl });
+  if (provider === "anthropic") return createAnthropicProvider({ model, apiKey, baseUrl, timeoutMs });
 
   // llm.model defaults to a Claude id; the vendor would reject it with an opaque 404.
   if (!baseUrl && model.startsWith("claude-")) {
@@ -105,7 +132,14 @@ export function createLlmProvider(config: OpendrsConfig, env: NodeJS.ProcessEnv 
     );
   }
   if (!vendor) {
-    return createBedrockProvider({ baseUrl: baseUrl ?? bedrockBaseUrl(env.AWS_REGION || undefined), model, apiKey });
+    const region = env.AWS_REGION || undefined;
+    return createBedrockProvider({
+      baseUrl: baseUrl ?? bedrockBaseUrl(region),
+      // A custom baseUrl is not tied to a region, so its model is sent as written.
+      model: baseUrl === undefined ? bedrockModel(model, region) : model,
+      apiKey,
+      timeoutMs,
+    });
   }
   return createChatCompletionsProvider({
     name: provider,
@@ -113,6 +147,6 @@ export function createLlmProvider(config: OpendrsConfig, env: NodeJS.ProcessEnv 
     model,
     apiKey,
     structuredOutput: vendor.structuredOutput,
-    timeoutMs: isLocal(baseUrl ?? vendor.baseUrl) ? LOCAL_TIMEOUT_MS : undefined,
+    timeoutMs,
   });
 }

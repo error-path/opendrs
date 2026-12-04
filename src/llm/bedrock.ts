@@ -18,10 +18,10 @@ interface ConverseReply {
  * accepts, so the prompt asks for JSON and the reply is validated.
  *
  * @param opts - The runtime endpoint, the model or inference-profile id, and the API key. Omit the
- * key only for a local server.
+ * key only for a local server. `timeoutMs` limits each request; unset means the HTTP client's limit.
  * @returns The provider for the judge and the verification pass.
  */
-export function createBedrockProvider(opts: { baseUrl: string; model: string; apiKey?: string }): LlmProvider {
+export function createBedrockProvider(opts: { baseUrl: string; model: string; apiKey?: string; timeoutMs?: number }): LlmProvider {
   // The model id can hold `:` and, as an ARN, `/`, so it must stay one path segment.
   const url = endpointUrl(opts.baseUrl, `/model/${encodeURIComponent(opts.model)}/converse`);
   const auth: Record<string, string> = opts.apiKey ? { authorization: `Bearer ${opts.apiKey}` } : {};
@@ -33,6 +33,7 @@ export function createBedrockProvider(opts: { baseUrl: string; model: string; ap
       auth,
       { system: [{ text: system }], messages: [{ role: "user", content: [{ text: user }] }] },
       opts.apiKey,
+      opts.timeoutMs,
     )) as ConverseReply;
     // Anything but a finished turn (a token limit, a guardrail) would be a partial answer.
     if (reply.stopReason !== "end_turn") {

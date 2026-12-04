@@ -31861,7 +31861,8 @@ function createAnthropicProvider(opts) {
     url2,
     { ...auth, "anthropic-version": API_VERSION },
     { model: opts.model, max_tokens: maxTokens, ...sampling2, system, messages: [{ role: "user", content: user }] },
-    opts.apiKey
+    opts.apiKey,
+    opts.timeoutMs
   );
   const textOf = (res) => (res.content ?? []).filter((contentBlock) => contentBlock.type === "text").map((contentBlock) => contentBlock.text ?? "").join("");
   return {
@@ -31901,7 +31902,8 @@ function createBedrockProvider(opts) {
       url2,
       auth,
       { system: [{ text: system }], messages: [{ role: "user", content: [{ text: user }] }] },
-      opts.apiKey
+      opts.apiKey,
+      opts.timeoutMs
     );
     if (reply.stopReason !== "end_turn") {
       throw new OpendrsError(`Amazon Bedrock did not finish the reply (stopReason: ${String(reply.stopReason)})`, "llm");
@@ -32012,6 +32014,15 @@ function bedrockBaseUrl(region = "us-east-1") {
   if (!/^[a-z0-9-]+$/.test(region)) throw new OpendrsError(`AWS_REGION is not a region name: "${region}"`, "llm");
   return `https://bedrock-runtime.${region}.amazonaws.com`;
 }
+function bedrockModel(model, region = "us-east-1") {
+  const fallback = defaultModel("bedrock");
+  if (model !== fallback) return model;
+  const geography = /^(us|ca)-(?!gov)/.test(region) ? "us" : region.startsWith("eu-") ? "eu" : region === "ap-southeast-2" || region === "ap-southeast-4" ? "au" : void 0;
+  if (geography === void 0) {
+    throw new OpendrsError(`The default Bedrock model cannot be called from ${region}. Set llm.model to a model or inference-profile id of that region.`, "llm");
+  }
+  return fallback.replace(/^us\./, `${geography}.`);
+}
 function createLlmProvider(config2, env = process.env) {
   const { enabled, provider, model, baseUrl, apiKeyEnv } = config2.llm;
   if (!enabled) return void 0;
@@ -32035,7 +32046,8 @@ function createLlmProvider(config2, env = process.env) {
       "llm"
     );
   }
-  if (provider === "anthropic") return createAnthropicProvider({ model, apiKey, baseUrl });
+  const timeoutMs = isLocal(baseUrl ?? vendor?.baseUrl) ? LOCAL_TIMEOUT_MS : void 0;
+  if (provider === "anthropic") return createAnthropicProvider({ model, apiKey, baseUrl, timeoutMs });
   if (!baseUrl && model.startsWith("claude-")) {
     throw new OpendrsError(
       `llm.provider is ${provider} but llm.model is "${model}". Set llm.model to a model that ${provider} serves, or set llm.baseUrl to a gateway that serves it.`,
@@ -32043,7 +32055,14 @@ function createLlmProvider(config2, env = process.env) {
     );
   }
   if (!vendor) {
-    return createBedrockProvider({ baseUrl: baseUrl ?? bedrockBaseUrl(env.AWS_REGION || void 0), model, apiKey });
+    const region = env.AWS_REGION || void 0;
+    return createBedrockProvider({
+      baseUrl: baseUrl ?? bedrockBaseUrl(region),
+      // A custom baseUrl is not tied to a region, so its model is sent as written.
+      model: baseUrl === void 0 ? bedrockModel(model, region) : model,
+      apiKey,
+      timeoutMs
+    });
   }
   return createChatCompletionsProvider({
     name: provider,
@@ -32051,7 +32070,7 @@ function createLlmProvider(config2, env = process.env) {
     model,
     apiKey,
     structuredOutput: vendor.structuredOutput,
-    timeoutMs: isLocal(baseUrl ?? vendor.baseUrl) ? LOCAL_TIMEOUT_MS : void 0
+    timeoutMs
   });
 }
 

@@ -10,7 +10,7 @@ const PROVIDER_NAMES: string[] = ["anthropic", "bedrock", ...LLM_VENDOR_NAMES];
  * @param provider - The `llm.provider` value.
  * @returns True for `ollama`, `lmstudio` and `vllm`.
  */
-function isLocalProvider(provider: string): boolean {
+export function isLocalProvider(provider: string): boolean {
   return llmVendor(provider)?.baseUrl.startsWith("http://localhost") ?? false;
 }
 
