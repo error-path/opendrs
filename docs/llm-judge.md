@@ -53,7 +53,10 @@ For OpenAI or any OpenAI-compatible server (Azure OpenAI, a gateway), set `provi
 
 The quickest setup is `opendrs init --llm auto` with one provider's key exported (or
 `--llm <provider>`). It writes `llm.enabled: true` and the provider, and passes that key in the
-workflow; add a repository secret with the same name.
+workflow; add a repository secret with the same name. It writes nothing if either file exists, unless you add `--force`.
+
+A local provider (`ollama`, `lmstudio`, `vllm`) works in the Action only on a self-hosted runner that
+can reach the server: GitHub-hosted runners cannot reach your `localhost`.
 
 These providers have built in endpoints, so you only set `provider` and export the key. When `model`
 is unset, opendrs uses the default below (not with a custom `baseUrl`). Set `model` to use any other
@@ -102,7 +105,9 @@ you need the same behaviour over time.
 **Amazon Bedrock** has its own protocol (Converse): set `provider: bedrock` (and `model` for another model
 or inference-profile id) and export a Bedrock API key as
 `AWS_BEARER_TOKEN_BEDROCK`. The region comes from `AWS_REGION` (default `us-east-1`). IAM access keys
-(SigV4) are not supported. This was not tested against a live account.
+(SigV4) are not supported. The default model follows the region: the `us.`
+profile in US and Canada regions, `eu.` in EU regions and `au.` in Sydney and Melbourne. Elsewhere, set
+`model`. This was not tested against a live account.
 
 The default structured-output request is `json_schema`. DeepSeek and Zhipu only accept
 `json_object`, so opendrs asks for that and checks the reply itself. Some providers support

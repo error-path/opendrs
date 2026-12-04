@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -151,5 +151,23 @@ describe("opendrs init --llm", () => {
     await runCli(["init"], cliOutput.io);
     expect(config().enabled).toBe(false);
     expect(cliOutput.stdout()).toContain("--llm xai");
+  });
+});
+
+describe("opendrs init --llm on a repository that already has a file", () => {
+  it.each([".opendrs.yml", ".github/workflows/opendrs.yml"])("writes nothing when %s exists", async (existing) => {
+    mkdirSync(join(repo.dir, ".github/workflows"), { recursive: true });
+    writeFileSync(join(repo.dir, existing), "mine: true\n");
+    const cliOutput = testIo(repo.dir);
+    expect(await runCli(["init", "--llm", "gemini"], cliOutput.io)).not.toBe(0);
+    expect(cliOutput.stderr()).toContain("--force");
+    const other = existing === ".opendrs.yml" ? ".github/workflows/opendrs.yml" : ".opendrs.yml";
+    expect(existsSync(join(repo.dir, other))).toBe(false);
+  });
+
+  it("says a local provider needs a self-hosted runner", async () => {
+    const cliOutput = testIo(repo.dir);
+    await runCli(["init", "--llm", "ollama"], cliOutput.io);
+    expect(cliOutput.stdout()).toMatch(/self-hosted runner/);
   });
 });
