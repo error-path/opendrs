@@ -9,6 +9,9 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    # codeql-action steps must all run the same version, so they are bumped in one PR.
+    groups:
+      codeql-action: { patterns: ["github/codeql-action/*"] }
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
