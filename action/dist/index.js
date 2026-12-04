@@ -32014,17 +32014,16 @@ function bedrockBaseUrl(region = "us-east-1") {
   if (!/^[a-z0-9-]+$/.test(region)) throw new OpendrsError(`AWS_REGION is not a region name: "${region}"`, "llm");
   return `https://bedrock-runtime.${region}.amazonaws.com`;
 }
-function bedrockModel(model, region = "us-east-1") {
-  const fallback = defaultModel("bedrock");
-  if (model !== fallback) return model;
+function bedrockModel(model, isModelDefault, region = "us-east-1") {
+  if (!isModelDefault) return model;
   const geography = /^(us|ca)-(?!gov)/.test(region) ? "us" : region.startsWith("eu-") ? "eu" : region === "ap-southeast-2" || region === "ap-southeast-4" ? "au" : void 0;
   if (geography === void 0) {
     throw new OpendrsError(`The default Bedrock model cannot be called from ${region}. Set llm.model to a model or inference-profile id of that region.`, "llm");
   }
-  return fallback.replace(/^us\./, `${geography}.`);
+  return model.replace(/^us\./, `${geography}.`);
 }
 function createLlmProvider(config2, env = process.env) {
-  const { enabled, provider, model, baseUrl, apiKeyEnv } = config2.llm;
+  const { enabled, provider, model, isModelDefault, baseUrl, apiKeyEnv } = config2.llm;
   if (!enabled) return void 0;
   const vendor = llmVendor(provider);
   const providerKeyEnv = defaultKeyEnv(provider);
@@ -32059,7 +32058,7 @@ function createLlmProvider(config2, env = process.env) {
     return createBedrockProvider({
       baseUrl: baseUrl ?? bedrockBaseUrl(region),
       // A custom baseUrl is not tied to a region, so its model is sent as written.
-      model: baseUrl === void 0 ? bedrockModel(model, region) : model,
+      model: baseUrl === void 0 ? bedrockModel(model, isModelDefault, region) : model,
       apiKey,
       timeoutMs
     });
@@ -32463,7 +32462,9 @@ var configSchema = external_exports.object({
     }).prefault({})
   }).transform((llm) => ({
     ...llm,
-    model: llm.model ?? (llm.baseUrl === void 0 ? defaultModel(llm.provider) : void 0) ?? "claude-sonnet-5"
+    model: llm.model ?? (llm.baseUrl === void 0 ? defaultModel(llm.provider) : void 0) ?? "claude-sonnet-5",
+    /** Computed, never read from the file: only a model opendrs chose may be swapped for another. */
+    isModelDefault: llm.model === void 0
   })).prefault({}),
   history: external_exports.object({
     lookbackDays: external_exports.number().int().positive().default(365),

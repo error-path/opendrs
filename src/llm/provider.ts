@@ -1,6 +1,6 @@
 import { OpendrsError, type LlmProvider } from "../domain/types.js";
 import type { OpendrsConfig } from "../domain/config.js";
-import { defaultKeyEnv, defaultModel, llmVendor } from "../domain/llm-vendors.js";
+import { defaultKeyEnv, llmVendor } from "../domain/llm-vendors.js";
 import { createAnthropicProvider } from "./anthropic.js";
 import { createBedrockProvider } from "./bedrock.js";
 import { createChatCompletionsProvider } from "./chat-completions.js";
@@ -54,14 +54,14 @@ function bedrockBaseUrl(region = "us-east-1"): string {
  * its own inference profile (AWS model card, read 2026-12-04). The `global.` profile is never
  * chosen: it may send the diff outside the user's geography.
  *
- * @param model - The configured model. Anything but the default is the user's choice and is kept.
+ * @param model - The configured model.
+ * @param isModelDefault - Whether opendrs chose it. A model the user set is always kept.
  * @param region - `AWS_REGION` from the user's environment.
  * @returns The model ID to call.
  * @throws {@link OpendrsError} With code `llm` if the default model has no profile for the region.
  */
-function bedrockModel(model: string, region = "us-east-1"): string {
-  const fallback = defaultModel("bedrock")!;
-  if (model !== fallback) return model;
+function bedrockModel(model: string, isModelDefault: boolean, region = "us-east-1"): string {
+  if (!isModelDefault) return model;
   const geography = /^(us|ca)-(?!gov)/.test(region)
     ? "us"
     : region.startsWith("eu-")
@@ -72,7 +72,7 @@ function bedrockModel(model: string, region = "us-east-1"): string {
   if (geography === undefined) {
     throw new OpendrsError(`The default Bedrock model cannot be called from ${region}. Set llm.model to a model or inference-profile id of that region.`, "llm");
   }
-  return fallback.replace(/^us\./, `${geography}.`);
+  return model.replace(/^us\./, `${geography}.`);
 }
 
 /**
@@ -91,7 +91,7 @@ function bedrockModel(model: string, region = "us-east-1"): string {
  * key is withheld), or if a chat/completions provider is given a `claude-` model and no `llm.baseUrl`.
  */
 export function createLlmProvider(config: OpendrsConfig, env: NodeJS.ProcessEnv = process.env): LlmProvider | undefined {
-  const { enabled, provider, model, baseUrl, apiKeyEnv } = config.llm;
+  const { enabled, provider, model, isModelDefault, baseUrl, apiKeyEnv } = config.llm;
   if (!enabled) return undefined;
 
   const vendor = llmVendor(provider);
@@ -136,7 +136,7 @@ export function createLlmProvider(config: OpendrsConfig, env: NodeJS.ProcessEnv 
     return createBedrockProvider({
       baseUrl: baseUrl ?? bedrockBaseUrl(region),
       // A custom baseUrl is not tied to a region, so its model is sent as written.
-      model: baseUrl === undefined ? bedrockModel(model, region) : model,
+      model: baseUrl === undefined ? bedrockModel(model, isModelDefault, region) : model,
       apiKey,
       timeoutMs,
     });
