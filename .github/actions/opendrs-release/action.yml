@@ -31,7 +31,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: error-path/opendrs@541a0cf40f50de3b6b7d25ddf280bc05f6e7dd81 # v0.7.1
+    - uses: error-path/opendrs@e6a5da2f1471cb0cca4d12f6a195447688fc3cc5 # v0.8.0
       id: opendrs
       with:
         github-token: ${{ inputs.github-token }}
