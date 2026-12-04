@@ -77,6 +77,13 @@ you need the same behaviour over time.
 | moonshot | `kimi-k3.1-pro` |
 | cohere | `command-a-plus-05-2026` |
 | cerebras | `gpt-oss-120b` |
+| huggingface | `deepseek-ai/DeepSeek-V4.1-Flash` |
+| nvidia | `openai/gpt-oss-120b` |
+| deepinfra | `deepseek-ai/DeepSeek-V4-Flash-0731` |
+| minimax | `MiniMax-M3.1-Flash` |
+| siliconflow | `zai-org/GLM-5.1` |
+| novita | `deepseek/deepseek-v4.1-flash` |
+| baseten | `zai-org/GLM-5.3` |
 
 | provider | Endpoint | Key variable | Notes |
 | :--- | :--- | :--- | :--- |
@@ -95,6 +102,15 @@ you need the same behaviour over time.
 | perplexity | `https://api.perplexity.ai` | `PERPLEXITY_API_KEY` | |
 | cerebras | `https://api.cerebras.ai/v1` | `CEREBRAS_API_KEY` | |
 | nebius | `https://api.tokenfactory.nebius.com/v1` | `NEBIUS_API_KEY` | |
+| huggingface | `https://router.huggingface.co/v1` | `HF_TOKEN` |  |
+| nvidia | `https://integrate.api.nvidia.com/v1` | `NVIDIA_API_KEY` |  |
+| deepinfra | `https://api.deepinfra.com/v1/openai` | `DEEPINFRA_API_KEY` |  |
+| minimax | `https://api.minimax.io/v1` | `MINIMAX_API_KEY` |  |
+| siliconflow | `https://api.siliconflow.com/v1` | `SILICONFLOW_API_KEY` |  |
+| novita | `https://api.novita.ai/openai/v1` | `NOVITA_API_KEY` |  |
+| baseten | `https://inference.baseten.co/v1` | `BASETEN_API_KEY` |  |
+| vercel | `https://ai-gateway.vercel.sh/v1` | `AI_GATEWAY_API_KEY` |  |
+| litellm | `http://localhost:4000` | `LITELLM_API_KEY` | local proxy, key optional |
 | ollama | `http://localhost:11434/v1` | `OLLAMA_API_KEY` | local server, key optional |
 | lmstudio | `http://localhost:1234/v1` | `LMSTUDIO_API_KEY` | local server, key optional |
 | vllm | `http://localhost:8000/v1` | `VLLM_API_KEY` | local server, key optional |
