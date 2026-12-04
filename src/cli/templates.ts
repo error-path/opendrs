@@ -247,7 +247,7 @@ content:
 llm:
   enabled: false
   provider: anthropic   # anthropic | bedrock | openai (any OpenAI-compatible endpoint) | gemini, deepseek, groq, ... (docs/llm-judge.md)
-  model: claude-sonnet-5
+  # model: claude-sonnet-5    # unset: the provider's default (docs/llm-judge.md)
   # baseUrl: https://api.openai.com/v1   # for OpenAI-compatible servers (Azure, Ollama, vLLM)
   # apiKeyEnv: MY_KEY_VAR                # default: ANTHROPIC_API_KEY or OPENAI_API_KEY
   includeDescription: false   # the PR body is untrusted; the title only by default

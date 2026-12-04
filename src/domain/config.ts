@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
-import { LLM_VENDOR_NAMES } from "./llm-vendors.js";
+import { LLM_VENDOR_NAMES, defaultModel } from "./llm-vendors.js";
 import { OpendrsError } from "./types.js";
 
 export const CONFIG_FILE = ".opendrs.yml";
@@ -372,7 +372,8 @@ export const configSchema = z.object({
     .object({
       enabled: z.boolean().default(false),
       provider: z.enum(["anthropic", "bedrock", ...LLM_VENDOR_NAMES]).default("anthropic"),
-      model: z.string().default("claude-sonnet-5"),
+      /** Unset means the provider's default; see the transform below. */
+      model: z.string().optional(),
       baseUrl: z.string().optional(),
       apiKeyEnv: z.string().optional(),
       includeDescription: z.boolean().default(false),
@@ -389,6 +390,11 @@ export const configSchema = z.object({
         })
         .prefault({}),
     })
+    // A custom baseUrl may be a gateway serving anything, so it gets no vendor default.
+    .transform((llm) => ({
+      ...llm,
+      model: llm.model ?? (llm.baseUrl === undefined ? defaultModel(llm.provider) : undefined) ?? "claude-sonnet-5",
+    }))
     .prefault({}),
   history: z
     .object({

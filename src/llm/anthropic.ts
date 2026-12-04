@@ -30,9 +30,10 @@ interface MessagesResponse {
  *
  * @param opts - The model, the API key and the server URL (default: api.anthropic.com). Without
  *   a key, the request has no `x-api-key` header; only a local server is called that way.
+ *   `timeoutMs` limits each request; unset means the HTTP client's limit.
  * @returns The provider for the judge and the verification pass.
  */
-export function createAnthropicProvider(opts: { model: string; apiKey?: string; baseUrl?: string }): LlmProvider {
+export function createAnthropicProvider(opts: { model: string; apiKey?: string; baseUrl?: string; timeoutMs?: number }): LlmProvider {
   const url = endpointUrl(opts.baseUrl ?? ANTHROPIC_DEFAULT_BASE_URL, "/v1/messages");
   const auth: Record<string, string> = opts.apiKey ? { "x-api-key": opts.apiKey } : {};
   const samplingFor = (schema: unknown) => {
@@ -55,6 +56,7 @@ export function createAnthropicProvider(opts: { model: string; apiKey?: string; 
       { ...auth, "anthropic-version": API_VERSION },
       { model: opts.model, max_tokens: maxTokens, ...sampling, system, messages: [{ role: "user", content: user }] },
       opts.apiKey,
+      opts.timeoutMs,
     ) as Promise<MessagesResponse>;
 
   const textOf = (res: MessagesResponse) =>

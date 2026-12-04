@@ -187,8 +187,8 @@ describe("createLlmProvider", () => {
     });
 
     it("refuses a Claude model id on a vendor", () => {
-      const cfg = config({ enabled: true, provider: "deepseek" });
-      expect(errorOf(() => createLlmProvider(cfg, { DEEPSEEK_API_KEY: "k" })).message).toMatch(/llm\.model/);
+      const vendorConfig = config({ enabled: true, provider: "nebius" });
+      expect(errorOf(() => createLlmProvider(vendorConfig, { NEBIUS_API_KEY: "k" })).message).toMatch(/llm\.model/);
     });
 
     it("exposes the key variable name for the Action", () => {
@@ -199,8 +199,52 @@ describe("createLlmProvider", () => {
   });
 
   it("refuses to send a Claude model id to api.openai.com", () => {
-    const err = errorOf(() => createLlmProvider(config({ enabled: true, provider: "openai" }), { OPENAI_API_KEY: "k" }));
-    expect(err.code).toBe("llm");
-    expect(err.message).toMatch(/llm\.model/);
+    const error = errorOf(() => createLlmProvider(config({ enabled: true, provider: "openai", model: "claude-sonnet-5" }), { OPENAI_API_KEY: "k" }));
+    expect(error.code).toBe("llm");
+    expect(error.message).toMatch(/llm\.model/);
+  });
+});
+
+describe("local servers on the Anthropic and Bedrock protocols", () => {
+  it.each(["anthropic", "bedrock"])("waits 5 minutes for %s on localhost", async (provider) => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => init.signal!.addEventListener("abort", () => reject(new Error("aborted"))))),
+    );
+    const local = config({ enabled: true, provider, model: "m", baseUrl: "http://localhost:9999" });
+    const judged = createLlmProvider(local, {})!.judge({ diff: "d", files: [], hunks: [], truncated: false });
+    const failure = expect(judged).rejects.toThrow(/timed out after 300 s/);
+    await vi.advanceTimersByTimeAsync(300_000);
+    await failure;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("the default Bedrock model and AWS_REGION", () => {
+  const defaultBedrock = config({ enabled: true, provider: "bedrock" });
+  const urlFor = async (region: string | undefined) => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error("stop"));
+    vi.stubGlobal("fetch", fetchMock);
+    await createLlmProvider(defaultBedrock, { AWS_BEARER_TOKEN_BEDROCK: "k", AWS_REGION: region })!
+      .judge({ diff: "d", files: [], hunks: [], truncated: false })
+      .catch(() => undefined);
+    vi.unstubAllGlobals();
+    return String(fetchMock.mock.calls[0]![0]);
+  };
+
+  it.each([
+    [undefined, "us"],
+    ["ca-central-1", "us"],
+    ["eu-west-1", "eu"],
+    ["ap-southeast-2", "au"],
+  ])("uses the inference profile of region %s", async (region, geography) => {
+    expect(await urlFor(region)).toContain(`/model/${geography}.anthropic.claude-sonnet-5-5/converse`);
+  });
+
+  it.each(["ap-south-1", "us-gov-west-1"])("asks for llm.model in %s, which has no such profile", (region) => {
+    const error = errorOf(() => createLlmProvider(defaultBedrock, { AWS_BEARER_TOKEN_BEDROCK: "k", AWS_REGION: region }));
+    expect(error.message).toMatch(/llm\.model/);
   });
 });
