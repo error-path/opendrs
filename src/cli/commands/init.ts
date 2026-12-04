@@ -9,7 +9,7 @@ import { repoFileToWrite, repoRoot } from "../repo.js";
 import { CONFIG_TEMPLATE, WORKFLOW_TEMPLATE } from "../templates.js";
 import type { Command } from "../types.js";
 
-const exists = (p: string) => access(p).then(() => true, () => false);
+const exists = (path: string) => access(path).then(() => true, () => false);
 
 export const initCommand: Command = {
   name: "init",
@@ -34,21 +34,21 @@ the one provider whose key variable is set. Both files must be new, or add
     ];
     // A kept file may name another provider, and the workflow's key would then be sent to that one.
     if (provider !== undefined && !values.force) {
-      for (const [rel] of files) {
-        if (await exists(await repoFileToWrite(repoDir, rel))) {
-          throw new OpendrsError(`${rel} exists, so --llm wrote nothing. Edit llm in ${CONFIG_FILE} by hand, or add --force to overwrite both files.`, "config");
+      for (const [relativePath] of files) {
+        if (await exists(await repoFileToWrite(repoDir, relativePath))) {
+          throw new OpendrsError(`${relativePath} exists, so --llm wrote nothing. Edit llm in ${CONFIG_FILE} by hand, or add --force to overwrite both files.`, "config");
         }
       }
     }
-    for (const [rel, content] of files) {
-      const abs = await repoFileToWrite(repoDir, rel);
-      if (!values.force && (await exists(abs))) {
-        io.out(`kept ${rel} (exists; use --force to overwrite)`);
+    for (const [relativePath, content] of files) {
+      const absolutePath = await repoFileToWrite(repoDir, relativePath);
+      if (!values.force && (await exists(absolutePath))) {
+        io.out(`kept ${relativePath} (exists; use --force to overwrite)`);
         continue;
       }
-      await mkdir(dirname(abs), { recursive: true });
-      await writeFile(abs, content);
-      io.out(`wrote ${rel}`);
+      await mkdir(dirname(absolutePath), { recursive: true });
+      await writeFile(absolutePath, content);
+      io.out(`wrote ${relativePath}`);
     }
     const [found] = providersWithKey(io.env);
     if (provider === undefined && found !== undefined) {
