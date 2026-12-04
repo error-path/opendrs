@@ -187,8 +187,8 @@ describe("createLlmProvider", () => {
     });
 
     it("refuses a Claude model id on a vendor", () => {
-      const cfg = config({ enabled: true, provider: "nebius" });
-      expect(errorOf(() => createLlmProvider(cfg, { NEBIUS_API_KEY: "k" })).message).toMatch(/llm\.model/);
+      const vendorConfig = config({ enabled: true, provider: "nebius" });
+      expect(errorOf(() => createLlmProvider(vendorConfig, { NEBIUS_API_KEY: "k" })).message).toMatch(/llm\.model/);
     });
 
     it("exposes the key variable name for the Action", () => {
@@ -199,9 +199,9 @@ describe("createLlmProvider", () => {
   });
 
   it("refuses to send a Claude model id to api.openai.com", () => {
-    const err = errorOf(() => createLlmProvider(config({ enabled: true, provider: "openai", model: "claude-sonnet-5" }), { OPENAI_API_KEY: "k" }));
-    expect(err.code).toBe("llm");
-    expect(err.message).toMatch(/llm\.model/);
+    const error = errorOf(() => createLlmProvider(config({ enabled: true, provider: "openai", model: "claude-sonnet-5" }), { OPENAI_API_KEY: "k" }));
+    expect(error.code).toBe("llm");
+    expect(error.message).toMatch(/llm\.model/);
   });
 });
 
