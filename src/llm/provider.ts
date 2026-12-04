@@ -6,6 +6,8 @@ import { createBedrockProvider } from "./bedrock.js";
 import { createChatCompletionsProvider } from "./chat-completions.js";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+/** A model on the user's own machine often needs minutes for a large diff. */
+const LOCAL_TIMEOUT_MS = 300_000;
 
 function isLocal(baseUrl: string | undefined): boolean {
   if (!baseUrl) return false;
@@ -111,5 +113,6 @@ export function createLlmProvider(config: OpendrsConfig, env: NodeJS.ProcessEnv 
     model,
     apiKey,
     structuredOutput: vendor.structuredOutput,
+    timeoutMs: isLocal(baseUrl ?? vendor.baseUrl) ? LOCAL_TIMEOUT_MS : undefined,
   });
 }

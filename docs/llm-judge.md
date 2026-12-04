@@ -83,7 +83,14 @@ or inference-profile id such as `us.anthropic.claude-sonnet-4-6`, and export a B
 
 The default structured-output request is `json_schema`. DeepSeek and Zhipu only accept
 `json_object`, so opendrs asks for that and checks the reply itself. Some providers support
-`json_schema` only on certain models (Groq, for one): if you get a 400, pick another model.
+`json_schema` only on certain models (Groq, for one), and some models reject `temperature`. When a
+400 names one of these, opendrs repeats the request without that setting. Servers on `localhost` get
+5 minutes per request instead of 60 seconds.
+
+**Ollama context length.** Ollama's default context can be as small as 4k tokens, which is less than a
+large diff, and the request can't raise it. Start the server with a larger one, for example
+`OLLAMA_CONTEXT_LENGTH=32000 ollama serve`
+([Ollama docs](https://docs.ollama.com/context-length)).
 These endpoints were checked against each vendor's documentation but not against a live account. In the Action, pass the key as the `llm-api-key` input. The diff is sent to the
 provider you configure. If the call fails, the signal is `unknown`, and the PR cannot be
 auto-approved on that run.

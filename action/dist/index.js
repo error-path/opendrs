@@ -31738,14 +31738,14 @@ function apiMessage(text) {
   }
   return text.slice(0, 300);
 }
-async function attempt(label, url2, init) {
+async function attempt(label, url2, init, timeoutMs) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url2, { ...init, signal: controller.signal, redirect: "error" });
     return { res, text: await res.text() };
   } catch (e) {
-    if (controller.signal.aborted) throw new OpendrsError(`${label} request timed out after ${TIMEOUT_MS / 1e3} s`, "llm");
+    if (controller.signal.aborted) throw new OpendrsError(`${label} request timed out after ${timeoutMs / 1e3} s`, "llm");
     throw new OpendrsError(`${label} request failed: ${e.message}`, "llm");
   } finally {
     clearTimeout(timer);
@@ -31756,14 +31756,14 @@ function endpointUrl(baseUrl, path) {
   while (end > 0 && baseUrl[end - 1] === "/") end--;
   return `${baseUrl.slice(0, end)}${path}`;
 }
-async function postJson(label, url2, headers, body, secret) {
+async function postJson(label, url2, headers, body, secret, timeoutMs = TIMEOUT_MS) {
   const redact = (e) => secret ? new OpendrsError(e.message.replaceAll(secret, "[redacted]"), "llm") : e;
   const init = { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) };
   for (let tries = 0; ; tries++) {
     let res;
     let text;
     try {
-      ({ res, text } = await attempt(label, url2, init));
+      ({ res, text } = await attempt(label, url2, init, timeoutMs));
     } catch (e) {
       throw redact(e);
     }
@@ -31917,24 +31917,42 @@ function createBedrockProvider(opts) {
 }
 
 // src/llm/chat-completions.ts
+var REJECTS_TEMPERATURE = /temperature/i;
+var REJECTS_JSON_SCHEMA = /response.?format|json.?schema|structured.?output/i;
 function createChatCompletionsProvider(opts) {
   const url2 = endpointUrl(opts.baseUrl, "/chat/completions");
   const auth = opts.apiKey ? { authorization: `Bearer ${opts.apiKey}` } : {};
-  const post = (system, user, name, schema) => postJson(
+  let sendsTemperature = true;
+  let structuredOutput = opts.structuredOutput ?? "json_schema";
+  const send = (system, user, name, schema) => postJson(
     "OpenAI-compatible API",
     url2,
     auth,
     {
       model: opts.model,
-      temperature: 0,
-      response_format: opts.structuredOutput === "json_object" ? { type: "json_object" } : { type: "json_schema", json_schema: { name, schema, strict: true } },
+      ...sendsTemperature ? { temperature: 0 } : {},
+      response_format: structuredOutput === "json_object" ? { type: "json_object" } : { type: "json_schema", json_schema: { name, schema, strict: true } },
       messages: [
         { role: "system", content: system },
         { role: "user", content: user }
       ]
     },
-    opts.apiKey
+    opts.apiKey,
+    opts.timeoutMs
   );
+  const post = async (system, user, name, schema) => {
+    for (; ; ) {
+      try {
+        return await send(system, user, name, schema);
+      } catch (error62) {
+        const { message } = error62;
+        if (!message.includes("HTTP 400")) throw error62;
+        if (sendsTemperature && REJECTS_TEMPERATURE.test(message)) sendsTemperature = false;
+        else if (structuredOutput === "json_schema" && REJECTS_JSON_SCHEMA.test(message)) structuredOutput = "json_object";
+        else throw error62;
+      }
+    }
+  };
   const contentOf = (res) => {
     const content = res.choices?.[0]?.message?.content;
     if (typeof content !== "string") throw new OpendrsError("OpenAI-compatible API returned no message content", "llm");
@@ -31961,6 +31979,7 @@ function createChatCompletionsProvider(opts) {
 
 // src/llm/provider.ts
 var LOCAL_HOSTS = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]"]);
+var LOCAL_TIMEOUT_MS = 3e5;
 function isLocal(baseUrl) {
   if (!baseUrl) return false;
   try {
@@ -32018,7 +32037,8 @@ function createLlmProvider(config2, env = process.env) {
     baseUrl: baseUrl ?? vendor.baseUrl,
     model,
     apiKey,
-    structuredOutput: vendor.structuredOutput
+    structuredOutput: vendor.structuredOutput,
+    timeoutMs: isLocal(baseUrl ?? vendor.baseUrl) ? LOCAL_TIMEOUT_MS : void 0
   });
 }
 

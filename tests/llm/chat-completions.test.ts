@@ -86,3 +86,39 @@ describe("chat/completions provider verify", () => {
     await expect(createChatCompletionsProvider({ ...server, model: "gpt-x", apiKey: KEY }).verify!(verifyInput)).rejects.toThrow(/no message content/);
   });
 });
+
+describe("chat/completions provider with a model that rejects a setting", () => {
+  const rejection = (message: string) => Response.json({ error: { message } }, { status: 400 });
+  const bodyOf = (call: number) => JSON.parse(fetchMock.mock.calls[call]![1].body as string);
+  const judge = () => createChatCompletionsProvider({ ...server, model: "gpt-x", apiKey: KEY }).judge(input);
+
+  it("retries without temperature", async () => {
+    fetchMock
+      .mockResolvedValueOnce(rejection("Unsupported value: 'temperature' does not support 0 with this model."))
+      .mockResolvedValueOnce(completion(reply));
+    await judge();
+    expect(bodyOf(1)).not.toHaveProperty("temperature");
+    expect(bodyOf(1).response_format.type).toBe("json_schema");
+  });
+
+  it("falls back to json_object, and handles both rejections in turn", async () => {
+    fetchMock
+      .mockResolvedValueOnce(rejection("This model does not support response format `json_schema`."))
+      .mockResolvedValueOnce(rejection("temperature is not supported"))
+      .mockResolvedValueOnce(completion(reply));
+    await judge();
+    expect(bodyOf(2)).not.toHaveProperty("temperature");
+    expect(bodyOf(2).response_format).toEqual({ type: "json_object" });
+  });
+
+  it("does not retry an unrelated 400, or the same rejection twice", async () => {
+    fetchMock.mockImplementation(async () => rejection("maximum context length exceeded"));
+    await expect(judge()).rejects.toThrow(/context length/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(async () => rejection("bad temperature"));
+    await expect(judge()).rejects.toThrow(/bad temperature/);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

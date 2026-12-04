@@ -23,28 +23,39 @@ export interface ChatCompletionsOptions {
   apiKey?: string;
   /** What to send as `response_format`. Defaults to `json_schema`. */
   structuredOutput?: StructuredOutputMode;
+  /** How long one request may take. Defaults to the HTTP client's limit; local models need longer. */
+  timeoutMs?: number;
 }
+
+/** Servers word these differently, so only the setting's name is matched. */
+const REJECTS_TEMPERATURE = /temperature/i;
+const REJECTS_JSON_SCHEMA = /response.?format|json.?schema|structured.?output/i;
 
 /**
  * Builds a client for any server that speaks the OpenAI chat/completions protocol.
  *
  * @param opts - The server, the model and how to ask for structured output.
- * @returns The provider for the judge and the verification pass.
+ * @returns The provider for the judge and the verification pass. Some models reject `temperature` or a
+ * `json_schema` response format with a 400; the request is then repeated without the rejected setting.
  */
 export function createChatCompletionsProvider(opts: ChatCompletionsOptions): LlmProvider {
   const url = endpointUrl(opts.baseUrl, "/chat/completions");
   const auth: Record<string, string> = opts.apiKey ? { authorization: `Bearer ${opts.apiKey}` } : {};
 
-  const post = (system: string, user: string, name: string, schema: unknown) =>
+  // What this model has been seen to accept, kept so the verification pass doesn't repeat a rejected request.
+  let sendsTemperature = true;
+  let structuredOutput = opts.structuredOutput ?? "json_schema";
+
+  const send = (system: string, user: string, name: string, schema: unknown) =>
     postJson(
       "OpenAI-compatible API",
       url,
       auth,
       {
         model: opts.model,
-        temperature: 0,
+        ...(sendsTemperature ? { temperature: 0 } : {}),
         response_format:
-          opts.structuredOutput === "json_object"
+          structuredOutput === "json_object"
             ? { type: "json_object" }
             : { type: "json_schema", json_schema: { name, schema, strict: true } },
         messages: [
@@ -53,7 +64,23 @@ export function createChatCompletionsProvider(opts: ChatCompletionsOptions): Llm
         ],
       },
       opts.apiKey,
+      opts.timeoutMs,
     ) as Promise<ChatCompletion>;
+
+  const post = async (system: string, user: string, name: string, schema: unknown): Promise<ChatCompletion> => {
+    for (;;) {
+      try {
+        return await send(system, user, name, schema);
+      } catch (error) {
+        const { message } = error as Error;
+        if (!message.includes("HTTP 400")) throw error;
+        // Each setting is dropped at most once, so this ends after three requests at the most.
+        if (sendsTemperature && REJECTS_TEMPERATURE.test(message)) sendsTemperature = false;
+        else if (structuredOutput === "json_schema" && REJECTS_JSON_SCHEMA.test(message)) structuredOutput = "json_object";
+        else throw error;
+      }
+    }
+  };
 
   const contentOf = (res: ChatCompletion) => {
     const content = res.choices?.[0]?.message?.content;
