@@ -106,7 +106,7 @@ paths:
 llm:
   enabled: false
   provider: anthropic   # anthropic | bedrock | openai | gemini | deepseek | ... (see llm-judge.md)
-  model: claude-sonnet-5
+  # model: claude-sonnet-5    # unset: the provider's default (see llm-judge.md)
   # baseUrl: https://api.openai.com/v1
   # apiKeyEnv: MY_KEY_VAR   # a remote baseUrl or custom apiKeyEnv needs OPENDRS_TRUST_REPO_LLM=1 outside the Action; a localhost baseUrl gets no key without it
   includeDescription: false   # the PR body is untrusted; title only by default

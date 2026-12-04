@@ -74,8 +74,8 @@ describe("llm.provider: bedrock", () => {
     expect(() => createLlmProvider(config, env)).toThrow(/not a region name/);
   });
 
-  it("refuses the default Claude API model id", () => {
-    const withDefaultModel = parseConfig({ llm: { enabled: true, provider: "bedrock" } });
-    expect(() => createLlmProvider(withDefaultModel, { AWS_BEARER_TOKEN_BEDROCK: KEY })).toThrow(/llm\.model/);
+  it("refuses a Claude API model id, which is not a Bedrock one", () => {
+    const apiModelConfig = parseConfig({ llm: { enabled: true, provider: "bedrock", model: "claude-sonnet-5" } });
+    expect(() => createLlmProvider(apiModelConfig, { AWS_BEARER_TOKEN_BEDROCK: KEY })).toThrow(/llm\.model/);
   });
 });

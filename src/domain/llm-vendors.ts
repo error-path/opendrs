@@ -12,6 +12,12 @@ export interface ChatCompletionsVendor {
    * reject it. The prompt already asks for a JSON object in a fixed shape, and the reply is validated either way.
    */
   readonly structuredOutput?: StructuredOutputMode;
+  /**
+   * The model used when `llm.model` is not set. Taken from the vendor's docs on 2026-12-04: check
+   * these at each release, as vendors retire models. Omitted where no ID could be confirmed, and
+   * for local servers, whose models depend on what the user installed.
+   */
+  readonly defaultModel?: string;
 }
 
 /**
@@ -21,21 +27,21 @@ export interface ChatCompletionsVendor {
  * key needs `llm.provider: openai` with its own `llm.baseUrl`.
  */
 export const LLM_VENDORS = {
-  openai: { baseUrl: "https://api.openai.com/v1", keyEnv: "OPENAI_API_KEY" },
-  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY" },
-  deepseek: { baseUrl: "https://api.deepseek.com", keyEnv: "DEEPSEEK_API_KEY", structuredOutput: "json_object" },
-  xai: { baseUrl: "https://api.x.ai/v1", keyEnv: "XAI_API_KEY" },
-  mistral: { baseUrl: "https://api.mistral.ai/v1", keyEnv: "MISTRAL_API_KEY" },
-  groq: { baseUrl: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY" },
-  openrouter: { baseUrl: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY" },
-  together: { baseUrl: "https://api.together.xyz/v1", keyEnv: "TOGETHER_API_KEY" },
-  fireworks: { baseUrl: "https://api.fireworks.ai/inference/v1", keyEnv: "FIREWORKS_API_KEY" },
-  qwen: { baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", keyEnv: "DASHSCOPE_API_KEY" },
-  moonshot: { baseUrl: "https://api.moonshot.ai/v1", keyEnv: "MOONSHOT_API_KEY" },
+  openai: { baseUrl: "https://api.openai.com/v1", keyEnv: "OPENAI_API_KEY", defaultModel: "gpt-6.2-sol" },
+  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY", defaultModel: "gemini-4-hydrogen" },
+  deepseek: { baseUrl: "https://api.deepseek.com", keyEnv: "DEEPSEEK_API_KEY", defaultModel: "deepseek-v4-pro", structuredOutput: "json_object" },
+  xai: { baseUrl: "https://api.x.ai/v1", keyEnv: "XAI_API_KEY", defaultModel: "grok-4.7" },
+  mistral: { baseUrl: "https://api.mistral.ai/v1", keyEnv: "MISTRAL_API_KEY", defaultModel: "mistral-small-latest" },
+  groq: { baseUrl: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY", defaultModel: "openai/gpt-oss-120b" },
+  openrouter: { baseUrl: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY", defaultModel: "openai/gpt-6.2-sol" },
+  together: { baseUrl: "https://api.together.xyz/v1", keyEnv: "TOGETHER_API_KEY", defaultModel: "deepseek-ai/DeepSeek-V4.1-Flash" },
+  fireworks: { baseUrl: "https://api.fireworks.ai/inference/v1", keyEnv: "FIREWORKS_API_KEY", defaultModel: "accounts/fireworks/models/glm-5p3-flash" },
+  qwen: { baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", keyEnv: "DASHSCOPE_API_KEY", defaultModel: "qwen3.7-plus" },
+  moonshot: { baseUrl: "https://api.moonshot.ai/v1", keyEnv: "MOONSHOT_API_KEY", defaultModel: "kimi-k3.1-pro" },
   zhipu: { baseUrl: "https://api.z.ai/api/paas/v4", keyEnv: "ZAI_API_KEY", structuredOutput: "json_object" },
-  cohere: { baseUrl: "https://api.cohere.ai/compatibility/v1", keyEnv: "COHERE_API_KEY" },
+  cohere: { baseUrl: "https://api.cohere.ai/compatibility/v1", keyEnv: "COHERE_API_KEY", defaultModel: "command-a-plus-05-2026" },
   perplexity: { baseUrl: "https://api.perplexity.ai", keyEnv: "PERPLEXITY_API_KEY" },
-  cerebras: { baseUrl: "https://api.cerebras.ai/v1", keyEnv: "CEREBRAS_API_KEY" },
+  cerebras: { baseUrl: "https://api.cerebras.ai/v1", keyEnv: "CEREBRAS_API_KEY", defaultModel: "gpt-oss-120b" },
   nebius: { baseUrl: "https://api.tokenfactory.nebius.com/v1", keyEnv: "NEBIUS_API_KEY" },
   ollama: { baseUrl: "http://localhost:11434/v1", keyEnv: "OLLAMA_API_KEY" },
   lmstudio: { baseUrl: "http://localhost:1234/v1", keyEnv: "LMSTUDIO_API_KEY" },
@@ -53,6 +59,18 @@ export const LLM_VENDOR_NAMES = Object.keys(LLM_VENDORS) as [keyof typeof LLM_VE
  */
 export function llmVendor(provider: string): ChatCompletionsVendor | undefined {
   return Object.hasOwn(LLM_VENDORS, provider) ? LLM_VENDORS[provider as keyof typeof LLM_VENDORS] : undefined;
+}
+
+/**
+ * Names the model a provider is called with when `llm.model` is not set.
+ *
+ * @param provider - The `llm.provider` value.
+ * @returns The model ID, or undefined for `anthropic` (the config's own default) and for providers
+ * with no confirmed default.
+ */
+export function defaultModel(provider: string): string | undefined {
+  if (provider === "bedrock") return "us.anthropic.claude-sonnet-5-5";
+  return llmVendor(provider)?.defaultModel;
 }
 
 /**

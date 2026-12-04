@@ -114,3 +114,42 @@ describe("opendrs mcp", () => {
     expect(t.stderr()).toContain("MCP server is not available");
   });
 });
+
+describe("opendrs init --llm", () => {
+  const read = (path: string) => readFileSync(join(repo.dir, path), "utf8");
+  const config = () => parseConfigText(read(".opendrs.yml")).llm;
+  const stepInputs = () => parse(read(".github/workflows/opendrs.yml")).jobs.opendrs.steps[1].with;
+
+  it("turns the judge on for the one provider whose key is set", async () => {
+    expect(await runCli(["init", "--llm", "auto"], testIo(repo.dir, { GEMINI_API_KEY: "k" }).io)).toBe(0);
+    expect(config()).toMatchObject({ enabled: true, provider: "gemini", model: "gemini-4-hydrogen" });
+    expect(stepInputs()).toEqual({ "llm-api-key": "${{ secrets.GEMINI_API_KEY }}" });
+  });
+
+  it("writes nothing when no key or several keys are set", async () => {
+    expect(await runCli(["init", "--llm", "auto"], testIo(repo.dir).io)).not.toBe(0);
+    const several = testIo(repo.dir, { GEMINI_API_KEY: "k", XAI_API_KEY: "k" });
+    expect(await runCli(["init", "--llm", "auto"], several.io)).not.toBe(0);
+    expect(several.stderr()).toMatch(/gemini, xai/);
+    expect(existsSync(join(repo.dir, ".opendrs.yml"))).toBe(false);
+  });
+
+  it("takes a named local provider, asks for a model and passes no CI secret", async () => {
+    const cliOutput = testIo(repo.dir);
+    expect(await runCli(["init", "--llm", "ollama"], cliOutput.io)).toBe(0);
+    expect(config()).toMatchObject({ enabled: true, provider: "ollama" });
+    expect(cliOutput.stdout()).toMatch(/llm\.model/);
+    expect(stepInputs()).toBeUndefined();
+  });
+
+  it("rejects an unknown provider", async () => {
+    expect(await runCli(["init", "--llm", "nope"], testIo(repo.dir).io)).not.toBe(0);
+  });
+
+  it("without --llm leaves the judge off and mentions a key it found", async () => {
+    const cliOutput = testIo(repo.dir, { XAI_API_KEY: "k" });
+    await runCli(["init"], cliOutput.io);
+    expect(config().enabled).toBe(false);
+    expect(cliOutput.stdout()).toContain("--llm xai");
+  });
+});

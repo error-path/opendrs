@@ -51,9 +51,32 @@ For OpenAI or any OpenAI-compatible server (Azure OpenAI, a gateway), set `provi
 `model`, and `baseUrl`; the key is read from `OPENAI_API_KEY`, or from the variable named in
 `apiKeyEnv`.
 
-These providers have built in endpoints, so you only set `provider`, `model` and export the key.
-`model` has no default for them: the default is a Claude id, which opendrs refuses to send to a
-non-Anthropic server.
+The quickest setup is `opendrs init --llm auto` with one provider's key exported (or
+`--llm <provider>`). It writes `llm.enabled: true` and the provider, and passes that key in the
+workflow; add a repository secret with the same name.
+
+These providers have built in endpoints, so you only set `provider` and export the key. When `model`
+is unset, opendrs uses the default below (not with a custom `baseUrl`). Set `model` to use any other
+model the provider serves, or for a provider not listed here. Vendors retire models, so pin one if
+you need the same behaviour over time.
+
+| provider | Default model |
+| :--- | :--- |
+| anthropic | `claude-sonnet-5` |
+| bedrock | `us.anthropic.claude-sonnet-5-5` |
+| openai | `gpt-6.2-sol` |
+| gemini | `gemini-4-hydrogen` |
+| deepseek | `deepseek-v4-pro` |
+| xai | `grok-4.7` |
+| mistral | `mistral-small-latest` |
+| groq | `openai/gpt-oss-120b` |
+| openrouter | `openai/gpt-6.2-sol` |
+| together | `deepseek-ai/DeepSeek-V4.1-Flash` |
+| fireworks | `accounts/fireworks/models/glm-5p3-flash` |
+| qwen | `qwen3.7-plus` |
+| moonshot | `kimi-k3.1-pro` |
+| cohere | `command-a-plus-05-2026` |
+| cerebras | `gpt-oss-120b` |
 
 | provider | Endpoint | Key variable | Notes |
 | :--- | :--- | :--- | :--- |
@@ -76,8 +99,8 @@ non-Anthropic server.
 | lmstudio | `http://localhost:1234/v1` | `LMSTUDIO_API_KEY` | local server, key optional |
 | vllm | `http://localhost:8000/v1` | `VLLM_API_KEY` | local server, key optional |
 
-**Amazon Bedrock** has its own protocol (Converse): set `provider: bedrock`, set `model` to a model
-or inference-profile id such as `us.anthropic.claude-sonnet-4-6`, and export a Bedrock API key as
+**Amazon Bedrock** has its own protocol (Converse): set `provider: bedrock` (and `model` for another model
+or inference-profile id) and export a Bedrock API key as
 `AWS_BEARER_TOKEN_BEDROCK`. The region comes from `AWS_REGION` (default `us-east-1`). IAM access keys
 (SigV4) are not supported. This was not tested against a live account.
 

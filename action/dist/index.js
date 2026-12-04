@@ -31689,21 +31689,21 @@ function verdictOf(result) {
 
 // src/domain/llm-vendors.ts
 var LLM_VENDORS = {
-  openai: { baseUrl: "https://api.openai.com/v1", keyEnv: "OPENAI_API_KEY" },
-  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY" },
-  deepseek: { baseUrl: "https://api.deepseek.com", keyEnv: "DEEPSEEK_API_KEY", structuredOutput: "json_object" },
-  xai: { baseUrl: "https://api.x.ai/v1", keyEnv: "XAI_API_KEY" },
-  mistral: { baseUrl: "https://api.mistral.ai/v1", keyEnv: "MISTRAL_API_KEY" },
-  groq: { baseUrl: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY" },
-  openrouter: { baseUrl: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY" },
-  together: { baseUrl: "https://api.together.xyz/v1", keyEnv: "TOGETHER_API_KEY" },
-  fireworks: { baseUrl: "https://api.fireworks.ai/inference/v1", keyEnv: "FIREWORKS_API_KEY" },
-  qwen: { baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", keyEnv: "DASHSCOPE_API_KEY" },
-  moonshot: { baseUrl: "https://api.moonshot.ai/v1", keyEnv: "MOONSHOT_API_KEY" },
+  openai: { baseUrl: "https://api.openai.com/v1", keyEnv: "OPENAI_API_KEY", defaultModel: "gpt-6.2-sol" },
+  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY", defaultModel: "gemini-4-hydrogen" },
+  deepseek: { baseUrl: "https://api.deepseek.com", keyEnv: "DEEPSEEK_API_KEY", defaultModel: "deepseek-v4-pro", structuredOutput: "json_object" },
+  xai: { baseUrl: "https://api.x.ai/v1", keyEnv: "XAI_API_KEY", defaultModel: "grok-4.7" },
+  mistral: { baseUrl: "https://api.mistral.ai/v1", keyEnv: "MISTRAL_API_KEY", defaultModel: "mistral-small-latest" },
+  groq: { baseUrl: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY", defaultModel: "openai/gpt-oss-120b" },
+  openrouter: { baseUrl: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY", defaultModel: "openai/gpt-6.2-sol" },
+  together: { baseUrl: "https://api.together.xyz/v1", keyEnv: "TOGETHER_API_KEY", defaultModel: "deepseek-ai/DeepSeek-V4.1-Flash" },
+  fireworks: { baseUrl: "https://api.fireworks.ai/inference/v1", keyEnv: "FIREWORKS_API_KEY", defaultModel: "accounts/fireworks/models/glm-5p3-flash" },
+  qwen: { baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", keyEnv: "DASHSCOPE_API_KEY", defaultModel: "qwen3.7-plus" },
+  moonshot: { baseUrl: "https://api.moonshot.ai/v1", keyEnv: "MOONSHOT_API_KEY", defaultModel: "kimi-k3.1-pro" },
   zhipu: { baseUrl: "https://api.z.ai/api/paas/v4", keyEnv: "ZAI_API_KEY", structuredOutput: "json_object" },
-  cohere: { baseUrl: "https://api.cohere.ai/compatibility/v1", keyEnv: "COHERE_API_KEY" },
+  cohere: { baseUrl: "https://api.cohere.ai/compatibility/v1", keyEnv: "COHERE_API_KEY", defaultModel: "command-a-plus-05-2026" },
   perplexity: { baseUrl: "https://api.perplexity.ai", keyEnv: "PERPLEXITY_API_KEY" },
-  cerebras: { baseUrl: "https://api.cerebras.ai/v1", keyEnv: "CEREBRAS_API_KEY" },
+  cerebras: { baseUrl: "https://api.cerebras.ai/v1", keyEnv: "CEREBRAS_API_KEY", defaultModel: "gpt-oss-120b" },
   nebius: { baseUrl: "https://api.tokenfactory.nebius.com/v1", keyEnv: "NEBIUS_API_KEY" },
   ollama: { baseUrl: "http://localhost:11434/v1", keyEnv: "OLLAMA_API_KEY" },
   lmstudio: { baseUrl: "http://localhost:1234/v1", keyEnv: "LMSTUDIO_API_KEY" },
@@ -31712,6 +31712,10 @@ var LLM_VENDORS = {
 var LLM_VENDOR_NAMES = Object.keys(LLM_VENDORS);
 function llmVendor(provider) {
   return Object.hasOwn(LLM_VENDORS, provider) ? LLM_VENDORS[provider] : void 0;
+}
+function defaultModel(provider) {
+  if (provider === "bedrock") return "us.anthropic.claude-sonnet-5-5";
+  return llmVendor(provider)?.defaultModel;
 }
 function defaultKeyEnv(provider) {
   if (provider === "anthropic") return "ANTHROPIC_API_KEY";
@@ -32414,7 +32418,8 @@ var configSchema = external_exports.object({
   llm: external_exports.object({
     enabled: external_exports.boolean().default(false),
     provider: external_exports.enum(["anthropic", "bedrock", ...LLM_VENDOR_NAMES]).default("anthropic"),
-    model: external_exports.string().default("claude-sonnet-5"),
+    /** Unset means the provider's default; see the transform below. */
+    model: external_exports.string().optional(),
     baseUrl: external_exports.string().optional(),
     apiKeyEnv: external_exports.string().optional(),
     includeDescription: external_exports.boolean().default(false),
@@ -32428,7 +32433,10 @@ var configSchema = external_exports.object({
       /** Estimated prompt tokens (chars / 3.5) above which the call is skipped and the brief fails open. */
       maxTokens: external_exports.number().int().positive().default(4e4)
     }).prefault({})
-  }).prefault({}),
+  }).transform((llm) => ({
+    ...llm,
+    model: llm.model ?? (llm.baseUrl === void 0 ? defaultModel(llm.provider) : void 0) ?? "claude-sonnet-5"
+  })).prefault({}),
   history: external_exports.object({
     lookbackDays: external_exports.number().int().positive().default(365),
     fixPattern: external_exports.string().default("\\b(fix(es|ed)?|bug|hotfix|regression|incident|sev\\d?|revert)\\b"),
