@@ -16,6 +16,8 @@ All notable changes to opendrs. Versions follow [Semantic Versioning](https://se
 
 ### Fixed
 
+- A chat/completions model that rejects `temperature` or a `json_schema` response format is asked again
+  without that setting, and a server on `localhost` gets 5 minutes per request instead of 60 seconds.
 - `history.incident` reads `.opendrs/incidents.jsonl` from the base commit when scoring a change,
   as the brief already did, so a PR cannot delete or add its own incidents. `calibrate` and
   `backtest` still read the working tree's file.
