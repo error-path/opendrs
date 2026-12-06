@@ -154,7 +154,7 @@ Output: respond with ONLY a JSON object, with no prose and no code fences, in ex
 
 /** Break any tag-like sequence that could open or close an untrusted block early. */
 export function neutralise(text: string): string {
-  return text.replace(/<(\s*\/?\s*untrusted)/gi, "&lt;$1");
+  return text.replace(/<(\s*(?:\/\s*)?untrusted)/gi, "&lt;$1");
 }
 
 export const block = (tag: string, text: string) => `<${tag}>\n${neutralise(text)}\n</${tag}>`;

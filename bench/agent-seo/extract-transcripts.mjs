@@ -8,6 +8,8 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const [subagentsDir, rawDirName, outDir] = process.argv.slice(2);
+// The folder name comes from the command line, so match it literally, not as a pattern.
+const escapedRawDirName = String(rawDirName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 mkdirSync(outDir, { recursive: true });
 
 /**
@@ -33,7 +35,7 @@ function extractRun(transcriptPath) {
         toolCalls.set(block.id, block);
         if (block.name === 'WebFetch') fetches.push(block.input?.url);
         const writePath = String(block.input?.file_path ?? '').replace(/\\/g, '/');
-        const match = writePath.match(new RegExp(`/${rawDirName}/(q\\d+-r\\d+)\\.json$`));
+        const match = writePath.match(new RegExp(`/${escapedRawDirName}/(q\\d+-r\\d+)\\.json$`));
         if (block.name === 'Write' && match) {
           runId = match[1];
           try { recommendations = JSON.parse(block.input.content).recommendations ?? []; } catch { recommendations = []; }

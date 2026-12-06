@@ -50,7 +50,7 @@ const AGENTS: Agent[] = [
   { name: "Aider", trailer: /^aider\b/i, subject: /^aider: /i },
 ];
 
-const TRAILER = /^co-authored-by:\s*(.*)$/i;
+const TRAILER = /^co-authored-by:(.*)$/i;
 const BOT_EMAIL = /^(?:\d+\+)?([^@]*\[bot\])@users\.noreply\.github\.com$/i;
 const BOT_NAME = /\[bot\]$/i;
 const MAX_EVIDENCE = 3;
@@ -75,7 +75,7 @@ export function classifyCommit(c: CommitLike, patterns: RegExp[] = []): CommitSo
   const lines = c.message.split("\n").map((l) => l.trim());
   const subject = lines[0] ?? "";
   const trailers = lines.flatMap((line) => {
-    const value = TRAILER.exec(line)?.[1];
+    const value = TRAILER.exec(line)?.[1]?.trim();
     return value === undefined ? [] : [{ line, value }];
   });
 

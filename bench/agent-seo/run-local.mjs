@@ -38,6 +38,17 @@ const pageCharacters = 2500;
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 /**
+ * Removes HTML tags from text, leaving no `<` or `>` behind so nested tags such as `<scr<b>ipt>`
+ * cannot reassemble into a tag.
+ *
+ * @param html - HTML text from a search result or a fetched page.
+ * @returns The text with every tag and stray angle bracket replaced by a space.
+ */
+function stripTags(html) {
+  return html.replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ');
+}
+
+/**
  * Decodes Bing's click-tracking link back to the result URL, without Bing's browser IDs.
  *
  * @param href - The `href` of a Bing result link.
@@ -151,7 +162,7 @@ async function searchUncached(query) {
     for (const block of html.split('<li class="b_algo"').slice(1)) {
       const link = block.match(/<h2[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
       if (!link) continue;
-      results.push({ rank: results.length + 1, title: link[2].replace(/<[^>]+>/g, '').trim(), url: decodeBingLink(link[1]) });
+      results.push({ rank: results.length + 1, title: stripTags(link[2]).replace(/\s+/g, ' ').trim(), url: decodeBingLink(link[1]) });
     }
     await sleep(2000);
   }
@@ -295,7 +306,7 @@ async function readPage(url) {
   try {
     const response = await fetch(url, { headers: { 'User-Agent': userAgent }, signal: AbortSignal.timeout(10000) });
     const html = await response.text();
-    return html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')
+    return stripTags(html.replace(/<script[\s\S]*?<\/script[^>]*>|<style[\s\S]*?<\/style[^>]*>/gi, ' '))
       .replace(/&[a-z#0-9]+;/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, pageCharacters);
   } catch {
     return '';

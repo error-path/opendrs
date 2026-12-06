@@ -29492,7 +29492,7 @@ function createJsResolver(fileSet, contents) {
       }
       if (match === void 0) continue;
       for (const t of targets) {
-        const hit = probe(joinPath(root, t.replace("*", match)));
+        const hit = probe(joinPath(root, t.split("*").join(match)));
         if (hit) return hit;
       }
     }
@@ -30497,7 +30497,7 @@ var AGENTS = [
   { name: "Google Jules", logins: ["google-labs-jules[bot]"] },
   { name: "Aider", trailer: /^aider\b/i, subject: /^aider: /i }
 ];
-var TRAILER = /^co-authored-by:\s*(.*)$/i;
+var TRAILER = /^co-authored-by:(.*)$/i;
 var BOT_EMAIL = /^(?:\d+\+)?([^@]*\[bot\])@users\.noreply\.github\.com$/i;
 var BOT_NAME = /\[bot\]$/i;
 var MAX_EVIDENCE2 = 3;
@@ -30515,7 +30515,7 @@ function classifyCommit(c, patterns = []) {
   const lines = c.message.split("\n").map((l) => l.trim());
   const subject = lines[0] ?? "";
   const trailers = lines.flatMap((line2) => {
-    const value = TRAILER.exec(line2)?.[1];
+    const value = TRAILER.exec(line2)?.[1]?.trim();
     return value === void 0 ? [] : [{ line: line2, value }];
   });
   for (const agent of AGENTS) {
@@ -31109,7 +31109,7 @@ Output: respond with ONLY a JSON object, with no prose and no code fences, in ex
 {"risk": <number from 0 to 1>, "confidence": <integer from 0 to 10>, "rationale": "<at most 400 characters>", "hunks": [{"hunk": N, "category": "<one of the categories above>", "confidence": <integer from 0 to 10>, "reason": "<short reason>"}], "risky_snippets": [{"file": "<changed file path>", "line": <line number in the new file>, "reason": "<short reason>"}]}
 "hunks" has one entry per [hunk N]. List at most 5 risky_snippets, each pointing at a changed file. Use an empty array when nothing stands out.`;
 function neutralise(text) {
-  return text.replace(/<(\s*\/?\s*untrusted)/gi, "&lt;$1");
+  return text.replace(/<(\s*(?:\/\s*)?untrusted)/gi, "&lt;$1");
 }
 var block = (tag, text) => `<${tag}>
 ${neutralise(text)}
@@ -31839,8 +31839,8 @@ var ANTHROPIC_DEFAULT_BASE_URL = "https://api.anthropic.com";
 var API_VERSION = "2023-06-01";
 var MAX_TOKENS = 32e3;
 var VERIFY_MAX_TOKENS = 8e3;
-var ACCEPTS_TEMPERATURE = /claude-(?:3[\w.-]*|(?:opus|sonnet|haiku)-4(?:-[0-6])?(?:[-@]\d{8})?)$/;
-var LACKS_STRUCTURED_OUTPUTS = /claude-(?:3[\w.-]*|(?:opus|sonnet|haiku)-4(?:-0)?(?:[-@]\d{8})?)$/;
+var ACCEPTS_TEMPERATURE = /claude-(?:3[\w.-]{0,40}|(?:opus|sonnet|haiku)-4(?:-[0-6])?(?:[-@]\d{8})?)$/;
+var LACKS_STRUCTURED_OUTPUTS = /claude-(?:3[\w.-]{0,40}|(?:opus|sonnet|haiku)-4(?:-0)?(?:[-@]\d{8})?)$/;
 function createAnthropicProvider(opts) {
   const url2 = endpointUrl(opts.baseUrl ?? ANTHROPIC_DEFAULT_BASE_URL, "/v1/messages");
   const auth = opts.apiKey ? { "x-api-key": opts.apiKey } : {};

@@ -91,7 +91,7 @@ export function createJsResolver(fileSet: ReadonlySet<string>, contents: Readonl
       }
       if (match === undefined) continue;
       for (const t of targets) {
-        const hit = probe(joinPath(root, t.replace("*", match)));
+        const hit = probe(joinPath(root, t.split("*").join(match)));
         if (hit) return hit;
       }
     }
