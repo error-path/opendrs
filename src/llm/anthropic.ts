@@ -14,10 +14,11 @@ const VERIFY_MAX_TOKENS = 8_000;
 
 // Models up to Opus 4.6 / Sonnet 4.6 / Haiku 4.5 accept `temperature`. Opus 4.7+, Sonnet 5 and later
 // reject non-default sampling parameters with a 400, so those get a low effort setting instead.
-const ACCEPTS_TEMPERATURE = /claude-(?:3[\w.-]*|(?:opus|sonnet|haiku)-4(?:-[0-6])?(?:[-@]\d{8})?)$/;
+// The `{0,40}` bound on the model suffix keeps the match linear on long, hostile model names.
+const ACCEPTS_TEMPERATURE = /claude-(?:3[\w.-]{0,40}|(?:opus|sonnet|haiku)-4(?:-[0-6])?(?:[-@]\d{8})?)$/;
 // Structured outputs (`output_config.format`) exist from Opus 4.1 / Haiku 4.5 / Sonnet 4.5 on; Claude 3.x and
 // the 4.0 models reject the parameter, so they rely on the prompt alone.
-const LACKS_STRUCTURED_OUTPUTS = /claude-(?:3[\w.-]*|(?:opus|sonnet|haiku)-4(?:-0)?(?:[-@]\d{8})?)$/;
+const LACKS_STRUCTURED_OUTPUTS = /claude-(?:3[\w.-]{0,40}|(?:opus|sonnet|haiku)-4(?:-0)?(?:[-@]\d{8})?)$/;
 
 interface MessagesResponse {
   stop_reason?: string;
