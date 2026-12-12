@@ -86,6 +86,7 @@ you need the same behaviour over time.
 | minimax | `MiniMax-M3.1-Flash` |
 | siliconflow | `zai-org/GLM-5.1` |
 | novita | `deepseek/deepseek-v4.1-flash` |
+| lunomi | `qwen4-35b-a3b-uncensored-nothink` |
 | baseten | `zai-org/GLM-5.3` |
 
 | provider | Endpoint | Key variable | Notes |
@@ -111,6 +112,7 @@ you need the same behaviour over time.
 | minimax | `https://api.minimax.io/v1` | `MINIMAX_API_KEY` |  |
 | siliconflow | `https://api.siliconflow.com/v1` | `SILICONFLOW_API_KEY` |  |
 | novita | `https://api.novita.ai/openai/v1` | `NOVITA_API_KEY` |  |
+| lunomi | `https://api.lunomi.io/v1` | `LUNOMI_API_KEY` | [Chat API](https://lunomi.io/docs#openai), direct-answer default |
 | baseten | `https://inference.baseten.co/v1` | `BASETEN_API_KEY` |  |
 | vercel | `https://ai-gateway.vercel.sh/v1` | `AI_GATEWAY_API_KEY` |  |
 | litellm | `http://localhost:4000` | `LITELLM_API_KEY` | local proxy, key optional |
