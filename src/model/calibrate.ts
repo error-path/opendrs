@@ -2,10 +2,10 @@ import { basename } from "node:path";
 import type { ModelWeights, Signal } from "../domain/types.js";
 import { OpendrsError } from "../domain/types.js";
 import type { OpendrsConfig } from "../domain/config.js";
-import { DEFAULT_WEIGHTS } from "./defaults.js";
+import { DEFAULT_WEIGHTS, isRaiseOnlySignal } from "./defaults.js";
 import { fitLogistic, resampleNegatives, timeSplit } from "./fit.js";
 import { featureValues, scoreSignals } from "./logistic.js";
-import { evaluate, percentiles } from "./metrics.js";
+import { calibrationWarning, evaluate, evaluateRows, percentiles } from "./metrics.js";
 import { replayHistory, type ReplayRow } from "./replay.js";
 
 export interface HistoryRunOptions {
@@ -25,20 +25,35 @@ export interface HistoryRunOptions {
   labels?: Map<string, 0 | 1>;
 }
 
-/** Fit weights on the repo's own labelled history (spec §5). `warnings` are the replay's (see ReplayResult). */
+/**
+ * Fits weights on the repository's own labelled history (spec §5).
+ *
+ * @param opts - The repository, its config and the history window.
+ * @returns The model, and the replay's warnings plus one when the held-out scores are poorly calibrated.
+ * @throws {@link OpendrsError} If no training commit has a positive label.
+ */
 export async function calibrate(opts: HistoryRunOptions): Promise<{ model: ModelWeights; warnings: string[] }> {
   const { rows, warnings } = await replayHistory(opts);
-  return { model: fitModel(rows, DEFAULT_WEIGHTS, basename(opts.repoDir)), warnings };
+  const model = fitModel(rows, DEFAULT_WEIGHTS, basename(opts.repoDir));
+  const warning = model.metrics && calibrationWarning(model.metrics, true);
+  return { model, warnings: warning ? [...warnings, warning] : warnings };
 }
 
 const RESAMPLE_RATIO = 5;
 const RESAMPLE_SEED = 1;
 
 /**
- * Choose the penalty and the fit-vs-priors decision on the oldest 80 % (negatives resampled 5:1) and
- * evaluate that fit on the newest 20 % for `metrics`; then refit the chosen penalty on every row for
- * the returned weights, so the newest history is not thrown away. Features the history never varies
- * (e.g. llm.semantic when no LLM scores were collected) keep their prior weight.
+ * Fits a model to labelled commits. Chooses the penalty and the fit-vs-priors decision on the
+ * oldest 80 % (negatives resampled 5:1) and evaluates that fit on the newest 20 % for `metrics`;
+ * then refits the chosen penalty on every row for the returned weights, so the newest history is not
+ * thrown away. Features the history never varies (e.g. llm.semantic when no LLM scores were
+ * collected) keep their prior weight.
+ *
+ * @param rows - The labelled commits.
+ * @param prior - The weights the fit is pulled toward.
+ * @param repo - The repository's name, recorded in `trainedOn`.
+ * @returns The model with its percentiles, training window and held-out metrics.
+ * @throws {@link OpendrsError} If no training commit has a positive label.
  */
 export function fitModel(rows: ReplayRow[], prior: ModelWeights = DEFAULT_WEIGHTS, repo?: string): ModelWeights {
   const { train, test } = timeSplit(rows);
@@ -76,8 +91,7 @@ export function fitModel(rows: ReplayRow[], prior: ModelWeights = DEFAULT_WEIGHT
     return {
       version: 1,
       intercept: fit.intercept - correction,
-      // The LLM may only add risk (spec §8), so no llm.* weight can ever turn negative.
-      weights: Object.fromEntries(ids.map((id, j) => [id, id.startsWith("llm.") ? Math.max(0, fit.weights[j]!) : fit.weights[j]!])),
+      weights: toModelWeights(ids, fit.weights),
       ...(prior.priors ? { priors: prior.priors } : {}),
     };
   };
@@ -98,14 +112,23 @@ export function fitModel(rows: ReplayRow[], prior: ModelWeights = DEFAULT_WEIGHT
       from: isoTime(window[0]!.time),
       to: isoTime(window[window.length - 1]!.time),
     },
-    metrics: evaluate(
-      test.map((r) => scoreSignals(r.signals, evaluated).score),
-      test.map((r) => r.label),
-    ),
+    metrics: evaluateRows(test, evaluated),
     ...(choice.priorsAuc !== undefined
       ? { calibration: { chosen: keepPriors ? "priors" : "fitted", validationAuc: { fitted: choice.auc, priors: choice.priorsAuc } } }
       : {}),
   };
+}
+
+/**
+ * Names the fitted weights and floors the raise-only ones at 0, so neither the LLM judge nor
+ * commit authorship can ever lower a score.
+ *
+ * @param ids - The signal ids, in the order they were fitted.
+ * @param fittedWeights - One weight per id.
+ * @returns The weights by signal id.
+ */
+function toModelWeights(ids: string[], fittedWeights: number[]): Record<string, number> {
+  return Object.fromEntries(ids.map((id, index) => [id, isRaiseOnlySignal(id) ? Math.max(0, fittedWeights[index]!) : fittedWeights[index]!]));
 }
 
 const L2_CANDIDATES = [10, 1, 0.1, 0.01];
@@ -128,7 +151,7 @@ function chooseL2(
   let best = { l2: L2_CANDIDATES[0]!, auc: -Infinity };
   for (const l2 of L2_CANDIDATES) {
     const { fit } = fitOn(inner, l2);
-    const model: ModelWeights = { version: 1, intercept: fit.intercept, weights: Object.fromEntries(ids.map((id, j) => [id, fit.weights[j]!])), priors: prior.priors };
+    const model: ModelWeights = { version: 1, intercept: fit.intercept, weights: toModelWeights(ids, fit.weights), priors: prior.priors };
     const { auc } = evaluate(validation.map((r) => scoreSignals(r.signals, model).score), labels);
     if (auc > best.auc + 0.005) best = { l2, auc };
   }

@@ -64,6 +64,19 @@ describe("backtestRows", () => {
     expect(notes).toMatch(/oldest 80 %/);
   });
 
+  it("breaks results down by source, for the held-out commits only where a calibrated model is measured", () => {
+    const sourced = rows.map((row) => ({ ...row, source: "agent" as const, agentName: "Devin" }));
+    const report = backtestRows(sourced, fitModel(sourced.slice(0, 800)));
+    expect(report.default.bySource!.map((group) => group.commits)).toEqual([1000, 1000]);
+    expect(report.calibrated!.bySource!.map((group) => group.commits)).toEqual([200, 200]);
+  });
+
+  it("notes poor calibration of the model in use", () => {
+    const negatives = rows.map((row, index) => ({ ...row, label: index % 50 === 0 ? (1 as const) : (0 as const) }));
+    const overconfident = { ...DEFAULT_WEIGHTS, intercept: 5, trainedOn: { commits: 1, positives: 1, from: "", to: new Date(0).toISOString() } };
+    expect(backtestRows(negatives, overconfident).notes.join("\n")).toMatch(/ECE .* is above .*Re-run `opendrs calibrate`/);
+  });
+
   it("says there are no held-out metrics when the model records none", () => {
     const { metrics: _, ...model } = fitModel(rows);
     const report = backtestRows(rows, model);

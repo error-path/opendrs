@@ -16,8 +16,8 @@ opendrs, an open-source pull request risk scorer that needs no LLM, runs as a co
 | `opendrs explain <file> [--json]` | A file's history, fixes, authors, dependents and path policy. |
 | `opendrs hotspots [--top n] [--json]` | Rank the repository's files by risk at rest (ranks by fixes, churn, dependents and critical paths; shows authors): where refactoring pays off. |
 | `opendrs feedback --inducing <sha> [--fix <sha>] [--note text]`, or `--pr <n> --was-incident` | Record an incident in `.opendrs/incidents.jsonl`, the strongest label for `calibrate`. |
-| `opendrs calibrate [--since date] [--max-commits n] [--label-horizon-days n]` | Fit the model and write it to `config.model`. |
-| `opendrs backtest [--since date] [--max-commits n] [--label-horizon-days n] [--json]` | Compare default and calibrated models on your history. |
+| `opendrs calibrate [--since date] [--max-commits n] [--label-horizon-days n]` | Fit the model and write it to `config.model`. Prints held-out capture rates, AUC, ECE, Brier score and a reliability table, also by source (human, bot, agent). |
+| `opendrs backtest [--since date] [--max-commits n] [--label-horizon-days n] [--json]` | Compare default and calibrated models on your history. For the model in use, also prints ECE, Brier score, a reliability table, results by source, and a sweep of score thresholds (approve rate and [miss rate](calibration.md#choosing-thresholds)). |
 | `opendrs init [--force]` | Write a commented `.opendrs.yml` and a comment-only workflow. |
 | `opendrs mcp` | Run the MCP server. |
 

@@ -192,6 +192,55 @@ export const DEFAULT_BLOCK: readonly string[] = [
 export const DEFAULT_CRITICAL: readonly string[] = ["**/auth/**", "**/payment*/**", "**/billing/**", "**/security/**"];
 
 /**
+ * Default `paths.config`: files that configure CI, infrastructure, deployment, feature flags or the
+ * running application. A config's own `config` replaces it. Kept narrow on purpose: source, docs,
+ * lockfiles, dependency manifests and tool settings such as `tsconfig.json` do not match.
+ */
+export const DEFAULT_CONFIG_PATHS: readonly string[] = [
+  // CI pipelines.
+  ".github/workflows/*.y*ml",
+  "**/.gitlab-ci.y*ml",
+  ".circleci/*.y*ml",
+  "**/azure-pipelines*.y*ml",
+  ".buildkite/*.y*ml",
+  "**/bitbucket-pipelines.yml",
+  "**/.travis.yml",
+  "**/.drone.yml",
+  "**/cloudbuild.y*ml",
+  "**/Jenkinsfile",
+  // Infrastructure as code and containers.
+  "**/*.tf",
+  "**/*.tf.json",
+  "**/*.tfvars",
+  "**/*.tfvars.json",
+  "**/terragrunt.hcl",
+  "**/*.bicep",
+  "**/Pulumi*.y*ml",
+  "**/serverless.y*ml",
+  "**/cloudformation/**/*.{json,y*ml}",
+  "**/ansible/**/*.y*ml",
+  "**/Dockerfile",
+  "**/docker-compose*.y*ml",
+  "**/compose.y*ml",
+  // Kubernetes and Helm.
+  "**/{k8s,kubernetes,helm,charts}/**/*.y*ml",
+  "**/Chart.yaml",
+  "**/kustomization.y*ml",
+  "**/helmfile.y*ml",
+  // Feature flags: data files only, not the code that reads them.
+  "**/{feature-flags,feature_flags,featureflags}/**/*.{json,toml,y*ml}",
+  "**/{feature-flags,feature_flags,featureflags}.{json,toml,y*ml}",
+  // Application config: data files directly in a config folder, and well-known names.
+  "**/config/*.{ini,json,properties,toml,y*ml}",
+  "**/application.{properties,y*ml}",
+  "**/application-*.{properties,y*ml}",
+  "**/appsettings.json",
+  "**/appsettings.*.json",
+  "**/.env",
+  "**/.env.{development,production,staging}",
+];
+
+/**
  * Default `paths.instructions`: files that steer an AI agent or CI, never excluded from the size
  * cap (2026-10-20 inert-changes spec §3). Additive only, like DEFAULT_BLOCK/DEFAULT_CRITICAL — no
  * unblock-style removal.
@@ -328,6 +377,7 @@ export const configSchema = z.object({
       block: globs([]),
       critical: globs([]),
       unblock: z.array(z.string().superRefine(unblockable)).default([]),
+      config: globs([...DEFAULT_CONFIG_PATHS]),
       instructions: globs([]),
       ignore: globs([
         "**/*.lock",
@@ -354,7 +404,7 @@ export const configSchema = z.object({
         "**/*Tests.swift",
       ]),
     })
-    // block and critical extend the defaults (ignore and tests replace theirs); unblock wins over both.
+    // block and critical extend the defaults (config, ignore and tests replace theirs); unblock wins over both.
     .transform((p) => ({
       ...p,
       block: union(DEFAULT_BLOCK, p.block).filter((g) => !p.unblock.includes(g)),
@@ -397,6 +447,12 @@ export const configSchema = z.object({
       /** Computed, never read from the file: only a model opendrs chose may be swapped for another. */
       isModelDefault: llm.model === undefined,
     }))
+    .prefault({}),
+  /** AI reviewers whose unresolved review threads raise the score (docs/github-action.md). Empty: off, and no API call. */
+  aiReviewFindings: z
+    .strictObject({
+      reviewers: z.array(z.string().regex(/^[a-z0-9-]+(\[bot\])?$/i, 'must be a GitHub App slug, such as "coderabbitai"')).default([]),
+    })
     .prefault({}),
   history: z
     .object({

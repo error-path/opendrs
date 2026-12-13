@@ -27,7 +27,16 @@ interface Lineage {
   adds: Array<{ time: number; email: string }>;
 }
 
-/** One `git log` pass up to `ref`, bounded by history.maxCommits and timed out at history.gitTimeoutMs. */
+/**
+ * Indexes history with one `git log` pass, bounded by history.maxCommits and timed out at
+ * history.gitTimeoutMs.
+ *
+ * @param repoDir - The repository.
+ * @param ref - The newest commit to include.
+ * @param config - Supplies the bounds, the fix pattern and the extra agent patterns.
+ * @returns The index, each commit classified by source.
+ * @throws {@link OpendrsError} If `git log` fails or times out.
+ */
 export async function buildHistoryIndex(repoDir: string, ref: string, config: OpendrsConfig): Promise<HistoryIndex> {
   const fixRe = compileFixPattern(config.history.fixPattern);
   const patterns = agentPatterns(config);
@@ -56,6 +65,7 @@ export async function buildHistoryIndex(repoDir: string, ref: string, config: Op
     const [sha = "", parents = "", authorName = "", authorEmail = "", time = "0", subject = "", ...body] = record.slice(0, end).split(FIELD);
     const revertsSha = REVERTS.exec(body.join(FIELD))?.[1];
     const fileChanges = parseNameStatus(record.slice(end + 1));
+    const source = classifyCommit({ authorName, authorEmail, message: `${subject}\n\n${body.join(FIELD)}` }, patterns);
     commits.push({
       sha,
       parents: parents ? parents.split(" ") : [],
@@ -67,7 +77,8 @@ export async function buildHistoryIndex(repoDir: string, ref: string, config: Op
       isFix: fixRe.test(subject),
       isRevert: subject.startsWith('Revert "') || revertsSha !== undefined,
       ...(revertsSha !== undefined && { revertsSha }),
-      source: classifyCommit({ authorName, authorEmail, message: `${subject}\n\n${body.join(FIELD)}` }, patterns).kind,
+      source: source.kind,
+      ...(source.kind === "agent" && { agentName: source.name }),
     });
     changes.push(fileChanges);
   }

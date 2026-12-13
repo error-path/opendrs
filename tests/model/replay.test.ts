@@ -33,6 +33,15 @@ describe("replayHistory", () => {
     expect((await backtest({ repoDir: repo.dir, config })).notes).toContain("2 commits skipped (unreadable)");
   }, 60_000);
 
+  it("carries each commit's source kind and, for an agent, its name", async () => {
+    repo = makeRepo();
+    repo.commit({ "a.ts": "1\n" }, "init");
+    repo.commit({ "a.ts": "2\n" }, "edit");
+    repo.commit({ "a.ts": "3\n" }, "edit again\n\nCo-Authored-By: Claude <noreply@anthropic.com>");
+    const { rows } = await replayHistory({ repoDir: repo.dir, config: horizon(0) });
+    expect(rows.map((row) => [row.source, row.agentName])).toEqual([["agent", "Claude Code"], ["human", undefined]]);
+  });
+
   describe("label horizon", () => {
     const DAY = 86_400;
     // Root at day 0 (no parent, never replayed), then one commit every 30 days up to day 180.
@@ -62,6 +71,22 @@ describe("replayHistory", () => {
       expect(notes).toContain("2 commits newer than 60 days excluded from evaluation (their bugs may not be found yet)");
     }, 60_000);
   });
+
+  it("classifies each commit's source from that commit alone", async () => {
+    repo = makeRepo();
+    repo.commit({ "a.ts": "1\n" }, "init");
+    const plain = repo.commit({ "a.ts": "2\n" }, "edit");
+    const agent = repo.commit({ "a.ts": "3\n" }, "edit\n\nCo-Authored-By: Claude <noreply@anthropic.com>");
+    const bot = repo.commit({ "a.ts": "4\n" }, "bump", { name: "dependabot[bot]", email: "49699333+dependabot[bot]@users.noreply.github.com" });
+    const afterwards = repo.commit({ "a.ts": "5\n" }, "edit again");
+    const { rows } = await replayHistory({ repoDir: repo.dir, config: horizon(0) });
+    const readSource = (sha: string) =>
+      rows.find((row) => row.sha === sha)!.signals.filter((signal) => signal.id.startsWith("source.")).map((signal) => [signal.id, signal.value, signal.status]);
+    expect(readSource(plain)).toEqual([["source.agent", 0, "derived"], ["source.bot", 0, "derived"]]);
+    expect(readSource(agent)).toEqual([["source.agent", 1, "derived"], ["source.bot", 0, "derived"]]);
+    expect(readSource(bot)).toEqual([["source.agent", 0, "derived"], ["source.bot", 1, "derived"]]);
+    expect(readSource(afterwards)).toEqual(readSource(plain));
+  }, 60_000);
 
   describe("external labels and head", () => {
     const config = () => defaultConfig();

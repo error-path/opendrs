@@ -1,5 +1,6 @@
 import type { ChangedFile, Evidence, Signal, SignalProvider } from "../domain/types.js";
 import { matchGlob } from "../git/glob.js";
+import { countedFiles } from "./util.js";
 
 /**
  * Files whose new or old path matches a glob. Ignored files are included on purpose:
@@ -29,12 +30,19 @@ function signal(id: string, evidence: Evidence[], label: string): Signal {
   };
 }
 
-/** Spec §4 "paths.*" signals. */
+/**
+ * Computes the spec §4 "paths.*" signals. Unlike the other two, `paths.config` skips ignored files:
+ * it blocks nothing, and a vendored manifest configures nothing in this repository.
+ *
+ * @param ctx - The diff and the config with the globs.
+ * @returns `paths.critical`, `paths.blocked` and `paths.config`, each 1 when a changed file matches.
+ */
 export const pathsSignals: SignalProvider = async (ctx) => {
   const { files } = ctx.diff;
-  const { critical, block } = ctx.config.paths;
+  const { critical, block, config } = ctx.config.paths;
   return [
     signal("paths.critical", matches(files, critical, "critical"), "critical"),
     signal("paths.blocked", matches(files, block, "block"), "blocked"),
+    signal("paths.config", matches(countedFiles(ctx), config, "config"), "config"),
   ];
 };

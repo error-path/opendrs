@@ -2,7 +2,8 @@ import { z } from "zod";
 import type { ScoreResult } from "../domain/types.js";
 import { OpendrsError } from "../domain/types.js";
 import { commitShaSchema, describeSchemaIssues } from "../domain/untrusted.js";
-import { DEFAULT_WEIGHTS } from "../model/defaults.js";
+import { DEFAULT_WEIGHTS, UNWEIGHTED_SIGNAL_IDS } from "../model/defaults.js";
+import { AI_REVIEW_SIGNAL_ID } from "../signals/ai-review.js";
 
 // The compact result that the fork workflow's scoring job hands to its commenting job. The scoring
 // job reads a fork's commits, so the commenting job treats this text as hostile: it is parsed here
@@ -12,8 +13,8 @@ import { DEFAULT_WEIGHTS } from "../model/defaults.js";
 export const FORK_RESULT_MAX_BYTES = 4096;
 /** How many signals a result carries: the ones that pushed the score most. */
 export const FORK_RESULT_MAX_SIGNALS = 6;
-/** The signal ids a result may name: the ones the built-in model weighs. */
-export const KNOWN_SIGNAL_IDS: ReadonlySet<string> = new Set(Object.keys(DEFAULT_WEIGHTS.weights));
+/** The signal ids a result may name: the ones the built-in model weighs, those only a calibrated model does, and the opt-in AI review signal. */
+export const KNOWN_SIGNAL_IDS: ReadonlySet<string> = new Set([...Object.keys(DEFAULT_WEIGHTS.weights), ...UNWEIGHTED_SIGNAL_IDS, AI_REVIEW_SIGNAL_ID]);
 /**
  * Why a pull request was not scored. Four are size limits: changed `files`, patch `bytes`,
  * `commits`, and `time` spent. Two mean the list of changed files could not be read in full, so a

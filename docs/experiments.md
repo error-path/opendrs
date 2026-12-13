@@ -17,6 +17,7 @@ commits in the riskiest X % of commits. How to read the metrics is in
 
 | Date | Question | Result | Verdict | Details |
 |---|---|---|---|---|
+| 2026-12-13 | Do config and infrastructure paths (`paths.config`) or agent and bot authorship (`source.agent`, `source.bot`) predict buggy commits well enough for a default weight? | Not answered. The committed outcome corpus has no file lists or commit messages and leaves out bot PRs, ApacheJIT was not available for this run, and this repository's own 530 commits are too new and nearly all agent-written | No default weight; signals merged for `calibrate` only | [details](#config-path-and-authorship-signals) |
 | 2026-10-23 (pre-registered 2026-10-23, before coding) | Do the outcome-labels study's top three detector follow-ups (`contract.api` per-file aggregation, `coupling.missing` narrowing, `contract.env` per-file aggregation + generated-file skip) hold on a held-out corpus (yargs/yargs, expressjs/express; 89 PRs) the follow-ups were never derived from? | All three **held**: zero structural violations (no file fires >1 aggregated fact, no fire on a generated `*.lock.yml`, no `coupling.missing` fire on a CI workflow/manifest/test or at `weight: "strong"`); the 3 pre-fix `coupling.missing` fires were all on `.github/workflows/ci.yml` and all eliminated with the captain priority table unchanged. `contract.api`/`contract.env` had only 0–1 fire each — insufficient volume for a precision (lift) verdict on this corpus, honestly reported, not claimed | No fix reverted; none needed it | [details](#captain-fact-precision-follow-ups-on-a-held-out-corpus) |
 | 2026-10-23 (pre-registered 2026-10-23; corpus-size amendment the same day, before run 2) | Do the captain facts point where human reviewers independently look (review comments) and where later fixes land (90-day SZZ blame, reverts), relative to the same PR's other files, on merged PRs of six active public repos (one per supported language)? Is the captain priority informative about later fixes? | Run 2, 1,010 PRs, 3,197 facts: **keep** `contract.api` (engagement 1.23×; 1.30× on the five facts a comment shows), `contract.dependency` (engagement 1.32×, later-fix 4.62×), `change.concurrency` (1.63× / 2.08×), `change.safety_removed` (1.62× / —); **demote** `coupling.missing` (0 of 45 fires engaged, later-fix 0.92×); insufficient data (< 30 fires) for `contract.env`, `layers.edge` (1.89× on 18), `contract.instructions`, `contract.schema`. Priority **informative**: fixed-or-reverted careful 14.8 %, standard 10.4 %, quick 1.7 % (base 9.8 %) | Report only; no detector changed. Standing eval in `bench/outcomes/` | [details](#outcome-labels-on-active-public-repos) |
 | 2026-10-22, amended and re-run 2026-10-23 (pre-registered 2026-10-22, amendment 2026-10-23) | Does `llm.verify` (the Phase 2 verification pass) recall the field test's 15 true+useful captain facts and correctly drop/downgrade its 18 noisy `coupling.missing` fires and 2 `contract.dependency` WRONG fires, at acceptable cost? | **v1**: recall PASS (1/14), `coupling.missing` PASS (15/18: 4 detector + 11 verifier), WRONG-fire precision FAIL (0/2 — both facts never fire at all post-0.4.1; the study couldn't yet tell "eliminated" from "missed"), cost FAIL ($0.0210/PR, $1.0271/49 PRs). Overall precision-fail, recorded honestly below with no exception carved out. Root-caused and fixed (dead `VerifyVerdict.confidence` field; WRONG-fire elimination now scored, same bar) — amended and re-run. **v2** (same corpus/model/bars, run `2026-10-22T19-16-53-589Z`): recall PASS (1/14), `coupling.missing` PASS (14/18: 4 detector + 10 verifier), WRONG-fire precision PASS (2/2, both eliminated at the detector), cost PASS ($0.0192/PR, $0.9419/49 PRs). **Overall: ship.** Combined v1+v2 spend $1.9690 of the $5 study cap | Shipped as opendrs 0.5.0 | [details](#verifier-precision-study-on-the-field-test-corpus) |
@@ -32,6 +33,59 @@ commits in the riskiest X % of commits. How to read the metrics is in
 | 2026-10-16 | Does a prompted LLM judge improve ranking, and is its `requireSafe` gate useful? | Ranking +0.015 to +0.022 AUC (within noise). Gate passes 28.5 % of commits at 5.3 % buggy (base rate 25.5 %) | Merged (opt-in) | [details](#structured-llm-judge-on-sampled-apachejit) |
 | 2026-10-16 | How do default and calibrated opendrs compare with the classic JIT metrics on a public benchmark? | Calibrated 0.819 (0.823 after the refit) vs Kamei 0.821 vs DRS-OSS 0.895 (published, other split) | Merged | [details](#apachejit-benchmark-baseline) |
 | 2026-10-15 and 2026-10-16 | Does the score rank later-fixed commits on real open-source repositories, untuned and calibrated? | Better than chance almost everywhere. Calibration helped in 9 of 9, then in 11 of 18 | Kept as evidence | [details](#public-repository-backtests) |
+
+## Config-path and authorship signals
+
+**Status.** Run 2026-12-13, not pre-registered. It did not reach a verdict on either signal.
+
+**Question.** Are commits that touch config or infrastructure files (`paths.config`), or that an AI
+agent or a bot account wrote (`source.agent`, `source.bot`), buggy often enough, beyond what the
+other signals already say, to earn a default weight?
+
+**Setup.** Two sources of data were checked:
+- **`bench/outcomes/corpus.jsonl` and `labels.jsonl`** (1,010 PRs). A PR record holds the number of
+  changed files, not their paths, and no commit messages or author emails. Bot-authored PRs were
+  excluded when the corpus was built. Neither signal can be computed from it without cloning the six
+  repositories, which this run did not do.
+- **This repository's own history** at `897fd0a`, replayed with the default config and SZZ-lite
+  labels. The first commit is from 2026-10-15, so the default 60-day label horizon leaves 0 of 530
+  commits. The numbers below use `--label-horizon-days 0`, which counts bugs not found yet as clean.
+
+ApacheJIT was not available for this run.
+
+**Result.** 530 commits, 199 labelled buggy (37.5 %):
+
+| Signal | Buggy when it fires | Buggy otherwise |
+|---|---:|---:|
+| `paths.config` | 9 of 45 (20.0 %) | 190 of 485 (39.2 %) |
+| `source.agent` | 198 of 497 (39.8 %) | 1 of 33 (3.0 %) |
+| `source.bot` | 0 of 27 (0.0 %) | 199 of 503 (39.6 %) |
+
+43 of the 45 `paths.config` commits also fire `lang.config`, whose default weight is −0.3.
+
+`calibrate` kept the default priors both with and without the new signals, so the held-out AUC is
+0.815 either way (106 commits, 15 buggy). That equality says nothing about the signals.
+
+**Verdict.** No default weight for any of them. The table cannot support one:
+- It is one repository with one maintainer, which the outcome-labels study above excludes for that
+  reason.
+- 27 of the 33 commits without an agent are bot commits, so agents are compared with 6 human commits.
+- SZZ-lite blames changed lines of earlier commits. It misses an incident fixed by a config change
+  elsewhere, so it undercounts exactly the failures `paths.config` is meant for.
+
+The signals are computed and reported, and `calibrate` can fit them. `source.*` weights are floored
+at 0, because commit text is under the PR author's control.
+
+**Where.** `src/signals/paths.ts`, `src/signals/source.ts`, `src/policy/source.ts`. The counts came
+from a throwaway script over `replayHistory` and `fitModel`, which is not committed.
+
+**When to revisit.**
+- **`paths.config`.** Replay ApacheJIT with it and compare calibrated AUC with and without, like
+  [the review-heuristic signals](#review-heuristic-signals). ApacheJIT is Java, so also measure
+  repositories with Terraform or Kubernetes files. Consider `lang.config` in the same run: a positive
+  weight on one and a negative weight on the other partly cancel.
+- **`source.*`.** Needs repositories with a real mix of human, bot and agent commits. ApacheJIT's
+  2003–2019 commits predate coding agents.
 
 ## Outcome labels on active public repos
 

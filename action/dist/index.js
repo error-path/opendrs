@@ -27227,6 +27227,41 @@ function describeSchemaIssues(issues, maxIssues = 3) {
   return descriptions.join("; ");
 }
 
+// src/signals/util.ts
+var MAX_EVIDENCE = 5;
+var countedFiles = (ctx) => ctx.diff.files.filter((f) => !f.ignored);
+var historyPath = (f) => f.oldPath ?? f.path;
+var asOfOrNow = (ctx) => ctx.asOf ?? Math.floor(Date.now() / 1e3);
+function historyAvailable(ctx) {
+  const oldest = ctx.history.commits.at(-1);
+  return oldest !== void 0 && (ctx.asOf === void 0 || oldest.time < ctx.asOf);
+}
+var unknown2 = (id, reason) => ({ id, value: 0, status: "unknown", summary: reason, evidence: [] });
+var shallowAware = (ctx, s) => ctx.trust.historyComplete ? s : { ...s, status: "unknown", summary: `shallow clone: history incomplete; saw at least: ${s.summary}` };
+var plural2 = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+var topEvidence = (items) => items.slice(0, MAX_EVIDENCE);
+
+// src/signals/ai-review.ts
+var AI_REVIEW_SIGNAL_ID = "ai_review.unresolved";
+var aiReviewSignals = async ({ aiReviewFindings, config: config2 }) => {
+  if (!aiReviewFindings) return [];
+  if ("unreadable" in aiReviewFindings) {
+    return [{ ...unknown2(AI_REVIEW_SIGNAL_ID, `AI review findings unknown, counted as one: ${aiReviewFindings.unreadable}`), value: Math.log1p(1) }];
+  }
+  const { openThreads, unconfirmedThreads } = aiReviewFindings;
+  const threadCount = openThreads + unconfirmedThreads;
+  const unconfirmed = unconfirmedThreads > 0 ? `, ${unconfirmedThreads} of them resolved only by the PR author or a bot` : "";
+  return [
+    {
+      id: AI_REVIEW_SIGNAL_ID,
+      value: Math.log1p(threadCount),
+      status: "observed",
+      summary: `${plural2(threadCount, "unresolved AI review thread")} (${config2.aiReviewFindings.reviewers.join(", ")})${unconfirmed}`,
+      evidence: []
+    }
+  ];
+};
+
 // src/model/defaults.ts
 var DEFAULT_WEIGHTS = {
   version: 1,
@@ -27268,11 +27303,17 @@ var DEFAULT_WEIGHTS = {
     "tests.missing": 0.5
   }
 };
+var UNWEIGHTED_SIGNAL_IDS = ["paths.config", "source.agent", "source.bot"];
+var isRaiseOnlySignal = (id) => id.startsWith("llm.") || id.startsWith("source.") || id === AI_REVIEW_SIGNAL_ID;
+var AI_REVIEW_PRIOR_WEIGHT = 0.5;
+function withAiReviewWeight(model) {
+  return { ...model, weights: { ...model.weights, [AI_REVIEW_SIGNAL_ID]: Math.max(0, model.weights[AI_REVIEW_SIGNAL_ID] ?? AI_REVIEW_PRIOR_WEIGHT) } };
+}
 
 // src/report/fork-result.ts
 var FORK_RESULT_MAX_BYTES = 4096;
 var FORK_RESULT_MAX_SIGNALS = 6;
-var KNOWN_SIGNAL_IDS = new Set(Object.keys(DEFAULT_WEIGHTS.weights));
+var KNOWN_SIGNAL_IDS = /* @__PURE__ */ new Set([...Object.keys(DEFAULT_WEIGHTS.weights), ...UNWEIGHTED_SIGNAL_IDS, AI_REVIEW_SIGNAL_ID]);
 var TOO_LARGE_REASONS = ["files", "bytes", "commits", "time", "incomplete", "unreadable"];
 var MAX_SIGNAL_VALUE = 1e9;
 var MAX_CONTRIBUTION = 1e4;
@@ -27755,6 +27796,29 @@ var GitHubClient = class {
   /** The PR's commits, oldest first (GitHub lists at most 250). */
   listPullCommits(pr) {
     return this.paginate(`${this.repoPath}/pulls/${pr}/commits`);
+  }
+  /**
+   * Reads one page of 100 review threads: who opened and who resolved each. Never asks for a comment's text.
+   *
+   * @param pullNumber - The pull request number.
+   * @param cursor - The previous page's `endCursor`, or null for the first page.
+   * @returns The reply as GitHub returns it, unchecked: the caller validates it.
+   */
+  readReviewThreadsPage(pullNumber, cursor) {
+    return this.graphql(
+      `query($owner: String!, $name: String!, $number: Int!, $after: String) {
+        repository(owner: $owner, name: $name) {
+          pullRequest(number: $number) {
+            reviewThreads(first: 100, after: $after) {
+              totalCount
+              pageInfo { hasNextPage endCursor }
+              nodes { isResolved resolvedBy { login } comments(first: 1) { nodes { author { __typename login } } } }
+            }
+          }
+        }
+      }`,
+      { owner: this.opts.owner, name: this.opts.repo, number: pullNumber, after: cursor }
+    );
   }
   listReviews(pr) {
     return this.paginate(`${this.repoPath}/pulls/${pr}/reviews`);
@@ -28611,20 +28675,6 @@ var cell = (text) => breakTildes(
 );
 var code = (text) => `\`${breakTildes(stripInvisible(text.replace(/\s+/g, " ")).replace(/`/g, "\u02CB").replace(/<!--/g, "<\u200C!--").trim())}\``;
 var untrusted = (text) => cell(text).replace(/@(?=\w)/g, "@\u200B");
-
-// src/signals/util.ts
-var MAX_EVIDENCE = 5;
-var countedFiles = (ctx) => ctx.diff.files.filter((f) => !f.ignored);
-var historyPath = (f) => f.oldPath ?? f.path;
-var asOfOrNow = (ctx) => ctx.asOf ?? Math.floor(Date.now() / 1e3);
-function historyAvailable(ctx) {
-  const oldest = ctx.history.commits.at(-1);
-  return oldest !== void 0 && (ctx.asOf === void 0 || oldest.time < ctx.asOf);
-}
-var unknown2 = (id, reason) => ({ id, value: 0, status: "unknown", summary: reason, evidence: [] });
-var shallowAware = (ctx, s) => ctx.trust.historyComplete ? s : { ...s, status: "unknown", summary: `shallow clone: history incomplete; saw at least: ${s.summary}` };
-var plural2 = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
-var topEvidence = (items) => items.slice(0, MAX_EVIDENCE);
 
 // src/signals/language.ts
 var LANGUAGE_FAMILIES = [
@@ -30558,6 +30608,15 @@ function classifyPr(commits, account, patterns = []) {
   }
   return { kind: "human", name: "human", evidence: [], verified: false, floor: "human" };
 }
+function detectSources(commits, account, patterns = []) {
+  const fromEverything = classifyPr(commits, account, patterns);
+  const fromAuthors = classifyPr(commits.map((commit) => ({ ...commit, message: "" })), account, patterns);
+  const notFound = { isPresent: commits.length > 0 ? false : void 0, evidence: [] };
+  return {
+    agent: fromEverything.kind === "agent" ? { isPresent: true, evidence: fromEverything.evidence } : notFound,
+    bot: fromAuthors.kind === "bot" ? { isPresent: true, evidence: fromAuthors.evidence } : notFound
+  };
+}
 
 // src/git/history.ts
 var RECORD = "\0";
@@ -30589,6 +30648,9 @@ async function buildHistoryIndex(repoDir, ref, config2) {
     const [sha = "", parents = "", authorName = "", authorEmail = "", time3 = "0", subject = "", ...body] = record2.slice(0, end).split(FIELD);
     const revertsSha = REVERTS.exec(body.join(FIELD))?.[1];
     const fileChanges = parseNameStatus(record2.slice(end + 1));
+    const source = classifyCommit({ authorName, authorEmail, message: `${subject}
+
+${body.join(FIELD)}` }, patterns);
     commits.push({
       sha,
       parents: parents ? parents.split(" ") : [],
@@ -30600,9 +30662,8 @@ async function buildHistoryIndex(repoDir, ref, config2) {
       isFix: fixRe.test(subject),
       isRevert: subject.startsWith('Revert "') || revertsSha !== void 0,
       ...revertsSha !== void 0 && { revertsSha },
-      source: classifyCommit({ authorName, authorEmail, message: `${subject}
-
-${body.join(FIELD)}` }, patterns).kind
+      source: source.kind,
+      ...source.kind === "agent" && { agentName: source.name }
     });
     changes.push(fileChanges);
   }
@@ -32103,19 +32164,50 @@ function featureValues(signals, priors) {
 var MAX_MODEL_COEFFICIENT = 20;
 var MAX_MODEL_PRIOR = 20;
 var MAX_MODEL_ENTRIES = 200;
-var MODEL_SIGNAL_IDS = /* @__PURE__ */ new Set([...Object.keys(DEFAULT_WEIGHTS.weights), ...LANGUAGE_FAMILIES.map((family) => `lang.${family}`)]);
+var MODEL_SIGNAL_IDS = /* @__PURE__ */ new Set([...Object.keys(DEFAULT_WEIGHTS.weights), ...UNWEIGHTED_SIGNAL_IDS, AI_REVIEW_SIGNAL_ID, ...LANGUAGE_FAMILIES.map((family) => `lang.${family}`)]);
 var coefficientSchema = external_exports.number().finite().min(-MAX_MODEL_COEFFICIENT).max(MAX_MODEL_COEFFICIENT);
 var signalIdSchema = external_exports.string().refine((id) => MODEL_SIGNAL_IDS.has(id), { message: "unknown signal id" });
 function isOrderedPercentileTable(table) {
   const scores = Object.entries(table).map(([percentile, score]) => [Number(percentile), score]).sort((left, right) => left[0] - right[0]).map(([, score]) => score);
   return scores.every((score, index) => index === 0 || score >= scores[index - 1]);
 }
+var countSchema2 = external_exports.number().int().min(0);
+var rateSchema = external_exports.number().min(0).max(1);
+var metricsSchema = external_exports.looseObject({
+  commits: countSchema2,
+  positives: countSchema2,
+  baseRate: rateSchema,
+  capturedAt: external_exports.object({ "5": rateSchema, "10": rateSchema, "50": rateSchema }),
+  auc: rateSchema,
+  calibration: external_exports.object({
+    brier: rateSchema,
+    ece: rateSchema,
+    meanScore: rateSchema,
+    reliability: external_exports.array(external_exports.object({ from: rateSchema, to: rateSchema, commits: countSchema2, meanScore: rateSchema, observedRate: rateSchema })).max(MAX_MODEL_ENTRIES)
+  }).optional(),
+  thresholdSweep: external_exports.array(external_exports.object({ threshold: rateSchema, approved: countSchema2, approveRate: rateSchema, missed: countSchema2, missRate: rateSchema.optional() })).max(MAX_MODEL_ENTRIES).optional(),
+  bySource: external_exports.array(
+    external_exports.object({
+      source: external_exports.enum(["human", "bot", "agent"]),
+      // Printed to a terminal, so no control or invisible formatting characters.
+      agentName: external_exports.string().regex(/^[^\p{Cc}\p{Cf}]+$/u).optional(),
+      commits: countSchema2,
+      positives: countSchema2,
+      baseRate: rateSchema,
+      meanScore: rateSchema.optional(),
+      ece: rateSchema.optional(),
+      brier: rateSchema.optional(),
+      auc: rateSchema.optional()
+    })
+  ).max(MAX_MODEL_ENTRIES).optional()
+});
 var modelWeightsSchema = external_exports.looseObject({
   version: external_exports.literal(1),
   intercept: coefficientSchema,
-  weights: external_exports.record(signalIdSchema, coefficientSchema).refine((weights) => Object.keys(weights).length <= MAX_MODEL_ENTRIES, { message: "too many weights" }).refine((weights) => Object.entries(weights).every(([id, weight]) => !id.startsWith("llm.") || weight >= 0), { message: "an llm.* weight is negative" }),
-  priors: external_exports.record(signalIdSchema, external_exports.number().finite().min(-MAX_MODEL_PRIOR).max(MAX_MODEL_PRIOR)).refine((priors) => Object.keys(priors).length <= MAX_MODEL_ENTRIES, { message: "too many priors" }).optional(),
-  percentiles: external_exports.record(external_exports.string().regex(/^(100|[1-9]?[0-9])$/), external_exports.number().finite().min(0).max(1)).refine(isOrderedPercentileTable, { message: "percentile scores are not in order" }).optional()
+  weights: external_exports.record(signalIdSchema, coefficientSchema).refine((weights) => Object.keys(weights).length <= MAX_MODEL_ENTRIES, { message: "too many weights" }).refine((weights) => Object.entries(weights).every(([id, weight]) => !isRaiseOnlySignal(id) || weight >= 0), { message: "an llm.*, source.* or ai_review.* weight is negative" }),
+  priors: external_exports.record(signalIdSchema, external_exports.number().finite().min(-MAX_MODEL_PRIOR).max(MAX_MODEL_PRIOR)).refine((priors) => Object.keys(priors).length <= MAX_MODEL_ENTRIES, { message: "too many priors" }).refine((priors) => !(AI_REVIEW_SIGNAL_ID in priors), { message: "ai_review.unresolved takes no prior" }).optional(),
+  percentiles: external_exports.record(external_exports.string().regex(/^(100|[1-9]?[0-9])$/), external_exports.number().finite().min(0).max(1)).refine(isOrderedPercentileTable, { message: "percentile scores are not in order" }).optional(),
+  metrics: metricsSchema.optional().catch(void 0)
 });
 function parseModelWeights(text) {
   let value;
@@ -32307,6 +32399,49 @@ var DEFAULT_BLOCK = [
   ".renovaterc.json"
 ];
 var DEFAULT_CRITICAL = ["**/auth/**", "**/payment*/**", "**/billing/**", "**/security/**"];
+var DEFAULT_CONFIG_PATHS = [
+  // CI pipelines.
+  ".github/workflows/*.y*ml",
+  "**/.gitlab-ci.y*ml",
+  ".circleci/*.y*ml",
+  "**/azure-pipelines*.y*ml",
+  ".buildkite/*.y*ml",
+  "**/bitbucket-pipelines.yml",
+  "**/.travis.yml",
+  "**/.drone.yml",
+  "**/cloudbuild.y*ml",
+  "**/Jenkinsfile",
+  // Infrastructure as code and containers.
+  "**/*.tf",
+  "**/*.tf.json",
+  "**/*.tfvars",
+  "**/*.tfvars.json",
+  "**/terragrunt.hcl",
+  "**/*.bicep",
+  "**/Pulumi*.y*ml",
+  "**/serverless.y*ml",
+  "**/cloudformation/**/*.{json,y*ml}",
+  "**/ansible/**/*.y*ml",
+  "**/Dockerfile",
+  "**/docker-compose*.y*ml",
+  "**/compose.y*ml",
+  // Kubernetes and Helm.
+  "**/{k8s,kubernetes,helm,charts}/**/*.y*ml",
+  "**/Chart.yaml",
+  "**/kustomization.y*ml",
+  "**/helmfile.y*ml",
+  // Feature flags: data files only, not the code that reads them.
+  "**/{feature-flags,feature_flags,featureflags}/**/*.{json,toml,y*ml}",
+  "**/{feature-flags,feature_flags,featureflags}.{json,toml,y*ml}",
+  // Application config: data files directly in a config folder, and well-known names.
+  "**/config/*.{ini,json,properties,toml,y*ml}",
+  "**/application.{properties,y*ml}",
+  "**/application-*.{properties,y*ml}",
+  "**/appsettings.json",
+  "**/appsettings.*.json",
+  "**/.env",
+  "**/.env.{development,production,staging}"
+];
 var DEFAULT_INSTRUCTIONS = [
   "**/CLAUDE.md",
   "**/AGENTS.md",
@@ -32408,6 +32543,7 @@ var configSchema = external_exports.object({
     block: globs([]),
     critical: globs([]),
     unblock: external_exports.array(external_exports.string().superRefine(unblockable)).default([]),
+    config: globs([...DEFAULT_CONFIG_PATHS]),
     instructions: globs([]),
     ignore: globs([
       "**/*.lock",
@@ -32467,6 +32603,10 @@ var configSchema = external_exports.object({
     /** Computed, never read from the file: only a model opendrs chose may be swapped for another. */
     isModelDefault: llm.model === void 0
   })).prefault({}),
+  /** AI reviewers whose unresolved review threads raise the score (docs/github-action.md). Empty: off, and no API call. */
+  aiReviewFindings: external_exports.strictObject({
+    reviewers: external_exports.array(external_exports.string().regex(/^[a-z0-9-]+(\[bot\])?$/i, 'must be a GitHub App slug, such as "coderabbitai"')).default([])
+  }).prefault({}),
   history: external_exports.object({
     lookbackDays: external_exports.number().int().positive().default(365),
     fixPattern: external_exports.string().default("\\b(fix(es|ed)?|bug|hotfix|regression|incident|sev\\d?|revert)\\b"),
@@ -32647,9 +32787,10 @@ var PLAUSIBLE_RANGE = {
   "paths.critical": [0, 1],
   "paths.blocked": [0, 1],
   "tests.missing": [0, 1],
-  "llm.semantic": [0, Math.log(0.9 / 0.1) - Math.log(0.2 / 0.8)]
+  "llm.semantic": [0, Math.log(0.9 / 0.1) - Math.log(0.2 / 0.8)],
+  [AI_REVIEW_SIGNAL_ID]: [0, Math.log1p(10)]
 };
-var rangeOf = (id) => PLAUSIBLE_RANGE[id] ?? (id.startsWith("lang.") || id.startsWith("llm.risk.") ? [0, 1] : void 0);
+var rangeOf = (id) => PLAUSIBLE_RANGE[id] ?? (id.startsWith("lang.") || id.startsWith("llm.risk.") || id.startsWith("source.") ? [0, 1] : void 0);
 function sampleValue(head) {
   return createHash4("sha256").update(head).digest().readUIntBE(0, 6) / 2 ** 48;
 }
@@ -32706,7 +32847,8 @@ function decide(input2) {
   const kinds = input2.source ? [.../* @__PURE__ */ new Set([input2.source.floor ?? "human", input2.source.kind])] : [];
   const deferredReview = auto.deferredReview;
   const deferredBelow = deferredReview.enabled && deferredReview.below !== void 0 ? config2.thresholds.mode === "absolute" ? deferredReview.below : percentileScore(model.percentiles, deferredReview.below) : void 0;
-  const deferrable = deferredBelow !== void 0 && input2.score >= thresholds.green && input2.score < deferredBelow && (kinds.length > 0 ? kinds : ["human"]).every((k) => deferredReview.sources.includes(k));
+  const hasAiReviewFindings = input2.signals.some((signal2) => signal2.id === AI_REVIEW_SIGNAL_ID && signal2.value > 0);
+  const deferrable = !hasAiReviewFindings && deferredBelow !== void 0 && input2.score >= thresholds.green && input2.score < deferredBelow && (kinds.length > 0 ? kinds : ["human"]).every((k) => deferredReview.sources.includes(k));
   if (tier !== "green" && !deferrable) {
     const [scoreStr, greenStr] = formatScore(input2.score, thresholds.green);
     fire("human-review", `tier ${tier}: score ${scoreStr} \u2265 green threshold ${greenStr}`, "tier");
@@ -32759,6 +32901,8 @@ function decide(input2) {
     }
   }
   if (input2.llmFailed) fire("human-review", "LLM judge failed; its absence counts as risk", "llm-failed");
+  const unreadFindings = input2.signals.find((signal2) => signal2.id === AI_REVIEW_SIGNAL_ID && signal2.status === "unknown");
+  if (unreadFindings) fire("human-review", unreadFindings.summary, "unknowns");
   const safeKind = kinds.find((k) => config2.sources[k].requireSafe);
   const requireSafe = config2.llm.requireSafe ? "llm.requireSafe" : safeKind ? `sources.${safeKind}.requireSafe` : void 0;
   if (requireSafe && !input2.llm && !input2.llmFailed) {
@@ -33287,12 +33431,29 @@ function signal(id, evidence, label) {
 }
 var pathsSignals = async (ctx) => {
   const { files } = ctx.diff;
-  const { critical, block: block2 } = ctx.config.paths;
+  const { critical, block: block2, config: config2 } = ctx.config.paths;
   return [
     signal("paths.critical", matches(files, critical, "critical"), "critical"),
-    signal("paths.blocked", matches(files, block2, "block"), "blocked")
+    signal("paths.blocked", matches(files, block2, "block"), "blocked"),
+    signal("paths.config", matches(countedFiles(ctx), config2, "config"), "config")
   ];
 };
+
+// src/signals/source.ts
+function sourceSignal(id, source, presentSummary, absentSummary) {
+  if (source?.isPresent === void 0) return unknown2(id, "the change's commits are not available, so who wrote them is not known");
+  return {
+    id,
+    value: source.isPresent ? 1 : 0,
+    status: "derived",
+    summary: source.isPresent ? presentSummary : absentSummary,
+    evidence: topEvidence(source.evidence.map((detail) => ({ detail })))
+  };
+}
+var sourceSignals = async (ctx) => [
+  sourceSignal("source.agent", ctx.source?.agent, "An AI coding agent wrote part of this change", "No AI coding agent recognised in this change"),
+  sourceSignal("source.bot", ctx.source?.bot, "A bot account wrote this change", "No bot account wrote this change")
+];
 
 // src/signals/index.ts
 var SIGNAL_PROVIDERS = [
@@ -33305,7 +33466,9 @@ var SIGNAL_PROVIDERS = [
   blastSignals,
   pathsSignals,
   testsSignals,
-  llmSignals
+  sourceSignals,
+  llmSignals,
+  aiReviewSignals
 ];
 
 // src/version.ts
@@ -33384,12 +33547,19 @@ async function scoreDiff(options) {
   } catch (e) {
     scoringContext.llm = { error: e instanceof OpendrsError ? e.message : `LLM judge failed: ${e.message}` };
   }
-  const signals = await computeSignals(scoringContext);
+  const usesAiReviewFindings = config2.aiReviewFindings.reviewers.length > 0;
+  if (usesAiReviewFindings) {
+    scoringContext.aiReviewFindings = options.aiReviewFindings ?? { unreadable: "only the GitHub Action's full mode reads review threads" };
+  }
   const pullRequestCommits = options.pullRequestCommits ?? await prCommits(repoDir, diff.base, diff.head, config2.history.maxCommits);
+  const patterns = agentPatterns(config2);
+  scoringContext.source = detectSources(pullRequestCommits, options.account, patterns);
+  const signals = await computeSignals(scoringContext);
   const countsLanded = Object.values(config2.sources).some((s) => s.dailyCap !== void 0 || s.trackRecord !== void 0);
   const baseHistory = options.baseHistory ?? (countsLanded ? await buildHistoryIndex(repoDir, options.base, config2) : history);
-  const source = classifyPr(pullRequestCommits, options.account, agentPatterns(config2));
-  const { model, kind: modelKind } = options.model ? { model: options.model, kind: options.modelKind ?? "calibrated" } : await loadModel(repoDir, config2);
+  const source = classifyPr(pullRequestCommits, options.account, patterns);
+  const { model: chosenModel, kind: modelKind } = options.model ? { model: options.model, kind: options.modelKind ?? "calibrated" } : await loadModel(repoDir, config2);
+  const model = usesAiReviewFindings ? withAiReviewWeight(chosenModel) : chosenModel;
   const { score, logit: logit2, contributions } = scoreSignals(signals, model);
   const policy = decide({
     score,
@@ -33413,7 +33583,8 @@ async function scoreDiff(options) {
     tier: policy.tier,
     signals,
     contributions,
-    unknowns: signals.filter((s) => s.status === "unknown").map((s) => s.id),
+    // Reports say an unknown counts as risk, which only holds for a signal the model weighs.
+    unknowns: signals.filter((signal2) => signal2.status === "unknown" && signal2.id in model.weights).map((signal2) => signal2.id),
     policy,
     llm: scoringContext.llm?.judgement,
     source,
@@ -33802,6 +33973,61 @@ function renderMarkdown(result, opts = {}) {
 `;
 }
 
+// src/action/ai-review.ts
+var MAX_REVIEW_THREAD_PAGES = 10;
+var threadSchema = external_exports.object({
+  isResolved: external_exports.boolean(),
+  resolvedBy: external_exports.object({ login: external_exports.string() }).nullable(),
+  // A thread whose opener GitHub does not name (a deleted account) could be a reviewer's, so it fails the check.
+  comments: external_exports.object({ nodes: external_exports.tuple([external_exports.object({ author: external_exports.object({ __typename: external_exports.string(), login: external_exports.string() }) })]) })
+});
+var pageSchema = external_exports.object({
+  repository: external_exports.object({
+    pullRequest: external_exports.object({
+      reviewThreads: external_exports.object({
+        totalCount: external_exports.number().int().min(0),
+        pageInfo: external_exports.object({ hasNextPage: external_exports.boolean(), endCursor: external_exports.string().nullable() }),
+        nodes: external_exports.array(threadSchema)
+      })
+    })
+  })
+});
+async function listReviewThreads(client, pullNumber) {
+  const threads = [];
+  let cursor = null;
+  for (let page = 0; page < MAX_REVIEW_THREAD_PAGES; page++) {
+    const parsedPage = pageSchema.safeParse(await client.readReviewThreadsPage(pullNumber, cursor));
+    if (!parsedPage.success) throw new OpendrsError(`GitHub's reply is not usable (${describeSchemaIssues(parsedPage.error.issues)})`, "io");
+    const { totalCount, pageInfo, nodes } = parsedPage.data.repository.pullRequest.reviewThreads;
+    threads.push(...nodes);
+    if (!pageInfo.hasNextPage) {
+      if (threads.length !== totalCount) throw new OpendrsError(`GitHub listed ${threads.length} of ${totalCount} threads`, "io");
+      return threads;
+    }
+    cursor = pageInfo.endCursor;
+  }
+  throw new OpendrsError(`there are more than ${MAX_REVIEW_THREAD_PAGES * 100} threads`, "io");
+}
+function isClearedByAnotherPerson({ isResolved, resolvedBy }, authorLogin) {
+  if (!isResolved || resolvedBy === null || authorLogin === void 0) return false;
+  return !resolvedBy.login.endsWith("[bot]") && !sameLogin(resolvedBy.login, authorLogin);
+}
+async function readAiReviewFindings(client, io, pullNumber, authorLogin, reviewers) {
+  try {
+    const findings = (await listReviewThreads(client, pullNumber)).filter((thread) => {
+      const { __typename: accountType, login } = thread.comments.nodes[0].author;
+      return accountType === "Bot" && reviewers.some((reviewer) => sameLogin(reviewer, login)) && !isClearedByAnotherPerson(thread, authorLogin);
+    });
+    const openThreads = findings.filter((thread) => !thread.isResolved).length;
+    return { openThreads, unconfirmedThreads: findings.length - openThreads };
+  } catch (error62) {
+    io.warning(
+      `Could not read the PR's review threads (${error62 instanceof Error ? error62.message : String(error62)}): the AI review findings count as unknown, so this PR needs a human. The job needs \`pull-requests: read\`.`
+    );
+    return { unreadable: "the PR's review threads could not be read (see the job log)" };
+  }
+}
+
 // src/action/guard.ts
 var GUARDED = [
   ".opendrs.yml",
@@ -34089,7 +34315,7 @@ async function loadSettings(dependencies, base) {
     dependencies.io.warning(
       `base-config is false: ${CONFIG_FILE} is read from the PR checkout, so a PR can change its own gate. Auto-approval still refuses PRs that modify it. The llm section and the model still come from the base commit.`
     );
-    config2 = { ...await loadConfig(dependencies.repoDir), llm: baseConfig.llm, model: baseConfig.model };
+    config2 = { ...await loadConfig(dependencies.repoDir), llm: baseConfig.llm, model: baseConfig.model, aiReviewFindings: baseConfig.aiReviewFindings };
   } else {
     logBaseConfigSource(dependencies.io, base, hasConfigFile);
   }
@@ -34188,6 +34414,8 @@ async function scorePullRequest(d, pr) {
   const runNumber = previousState ? previousState.run + 1 : 1;
   const firstHead = previousState === void 0 ? pr.head.sha : previousState.first ?? previousState.head;
   const firstRun = previousState === void 0 ? 1 : previousState.firstRun ?? (previousState.first !== void 0 ? 1 : previousState.run);
+  const { reviewers } = config2.aiReviewFindings;
+  const aiReviewFindings = reviewers.length > 0 ? await readAiReviewFindings(client, io, pr.number, pr.user?.login, reviewers) : void 0;
   const result = await io.group("Score", async () => {
     const r = await scoreDiff({
       repoDir: d.repoDir,
@@ -34210,6 +34438,7 @@ async function scorePullRequest(d, pr) {
         draft: pr.draft,
         changesRequestedBy
       },
+      aiReviewFindings,
       brief: d.inputs.brief ? { maxTokens: config2.brief.maxTokens, firstHead, firstRun, onError: (m) => io.warning(m) } : void 0
     });
     io.info(`score ${r.score.toFixed(3)}, tier ${r.tier}, decision ${r.policy.decision}`);

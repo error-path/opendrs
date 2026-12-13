@@ -6,6 +6,7 @@ import { calibrate, fitModel } from "../../src/model/calibrate.js";
 import { DEFAULT_WEIGHTS } from "../../src/model/defaults.js";
 import { scoreSignals } from "../../src/model/logistic.js";
 import { evaluate } from "../../src/model/metrics.js";
+import { parseModelWeights } from "../../src/model/schema.js";
 import { makeRepo, type TestRepo } from "../helpers/repo.js";
 import { syntheticRows } from "./synthetic.js";
 
@@ -59,6 +60,14 @@ describe("fitModel", () => {
     expect(model.metrics!.commits).toBe(600);
     expect(inSample.auc).toBeGreaterThan(0.99);
     expect(model.metrics!.auc).toBeLessThan(0.95);
+  });
+
+  it("records calibration, the threshold sweep and the source breakdown of the held-out commits", () => {
+    const { metrics } = fitModel(rows.map((row) => ({ ...row, source: "human" as const })));
+    expect(metrics!.calibration!.reliability.reduce((total, bucket) => total + bucket.commits, 0)).toBe(600);
+    expect(metrics!.calibration!.ece).toBeLessThan(0.1);
+    expect(metrics!.thresholdSweep!.length).toBeGreaterThan(0);
+    expect(metrics!.bySource).toEqual([expect.objectContaining({ source: "human", commits: 600 })]);
   });
 
   it("keeps prior weights for features absent from history (e.g. llm.semantic)", () => {
@@ -147,6 +156,38 @@ describe("fitModel: llm.semantic stays raise-only", () => {
       };
     });
     expect(fitModel(rows).weights["llm.risk.logic_bug"]).toBe(0);
+  });
+});
+
+describe("fitModel: signals without a default weight", () => {
+  /**
+   * Builds labelled rows where one signal alone separates the buggy commits.
+   * @param id - The signal's id.
+   * @param buggyValue - Its value on buggy commits; every other commit has the opposite.
+   * @returns 300 rows, one in five buggy.
+   */
+  const separatedRows = (id: string, buggyValue: 0 | 1) =>
+    Array.from({ length: 300 }, (_, index) => {
+      const label = (index % 5 === 0 ? 1 : 0) as 0 | 1;
+      const value = label === 1 ? buggyValue : 1 - buggyValue;
+      return { sha: String(index), time: index, label, signals: [{ id, value, status: "derived" as const, summary: "", evidence: [] }] };
+    });
+
+  it.each(["paths.config", "source.agent", "source.bot"])("learns a positive %s weight, in a model file opendrs accepts", (id) => {
+    const model = fitModel(separatedRows(id, 1));
+    expect(model.weights[id]).toBeGreaterThan(0.05);
+    expect(parseModelWeights(JSON.stringify(model))).toHaveProperty("model");
+  });
+
+  it.each(["source.agent", "source.bot", "ai_review.unresolved"])("clamps a negative fitted %s weight to 0", (id) => {
+    // Buggy commits are also the small ones, so the fit beats the priors and is the model returned.
+    const rows = separatedRows(id, 0).map((row) => ({
+      ...row,
+      signals: [...row.signals, { id: "size.churn", value: row.label === 1 ? 1 : 6, status: "derived" as const, summary: "", evidence: [] }],
+    }));
+    const model = fitModel(rows);
+    expect(model.calibration?.chosen).toBe("fitted");
+    expect(model.weights[id]).toBe(0);
   });
 });
 

@@ -82,6 +82,20 @@ export interface Authorship {
   floor?: SourceKind;
 }
 
+/** Whether one kind of automated source wrote part of a change. */
+export interface DetectedSource {
+  /** Undefined when the change's commits were not available to tell. */
+  isPresent: boolean | undefined;
+  /** What gave it away; text the PR author controls. */
+  evidence: string[];
+}
+
+/** What the `source.*` signals read. Both can be present: a bot's commit may carry an agent trailer. */
+export interface DetectedSources {
+  agent: DetectedSource;
+  bot: DetectedSource;
+}
+
 /** One commit as seen by the history index. */
 export interface CommitInfo {
   sha: string;
@@ -99,6 +113,8 @@ export interface CommitInfo {
   revertsSha?: string;
   /** From the author email and the message's trailers (see policy/source.ts). */
   source: SourceKind;
+  /** The agent's name, e.g. "Claude Code"; only for an `agent` commit. */
+  agentName?: string;
 }
 
 /**
@@ -240,6 +256,12 @@ export interface Verification {
   source: "verifier" | "memory" | "unverified";
 }
 
+/**
+ * Review threads the AI reviewers named in `aiReviewFindings.reviewers` opened, or why they could
+ * not be counted. `unconfirmedThreads` are resolved, but not by a person other than the PR's author.
+ */
+export type AiReviewFindings = { openThreads: number; unconfirmedThreads: number } | { unreadable: string };
+
 export interface ScoringContext {
   repoDir: string;
   diff: DiffInfo;
@@ -249,6 +271,10 @@ export interface ScoringContext {
   graph?: DependencyGraph;
   /** Result of the optional LLM judge, run once by the engine before signals. */
   llm?: { judgement?: LlmJudgement; error?: string };
+  /** Who wrote the change, from its own commits and (in CI) the opening account. Absent: not detected. */
+  source?: DetectedSources;
+  /** Set by the engine only when the config names an AI reviewer; absent in calibrate and backtest. */
+  aiReviewFindings?: AiReviewFindings;
   /** Point-in-time cutoff (unix seconds) used by backtests; undefined = now. */
   asOf?: number;
   /**
@@ -417,7 +443,7 @@ export interface ScoreResult {
   tier: Tier;
   signals: Signal[];
   contributions: Contribution[]; // sorted by |contribution| desc
-  unknowns: string[]; // ids of signals with status "unknown"
+  unknowns: string[]; // ids of signals with status "unknown" that the model weighs
   policy: PolicyOutcome;
   llm?: LlmJudgement;
   source: Authorship;
@@ -435,6 +461,60 @@ export interface BacktestMetrics {
   /** Share of positives captured when gating the top X% riskiest commits. Keys "5","10","50". */
   capturedAt: Record<string, number>;
   auc: number;
+  /** Absent when no commit was scored, and in model files written before it existed. */
+  calibration?: ScoreCalibration;
+  /** One entry per threshold, lowest first; absent as `calibration` is. */
+  thresholdSweep?: ThresholdOutcome[];
+  /** Each source kind found, then each agent with enough commits; absent when no commit has a source. */
+  bySource?: SourceMetrics[];
+}
+
+/** How well scores match the observed rate of incident-linked commits. */
+export interface ScoreCalibration {
+  /** Mean squared gap between a commit's score and its 0/1 label. 0 is perfect. */
+  brier: number;
+  /** Expected calibration error: the average gap between mean score and observed rate per bucket, weighted by commits. */
+  ece: number;
+  meanScore: number;
+  /** The score buckets that hold at least one commit, lowest first. */
+  reliability: ReliabilityBucket[];
+}
+
+/** Commits whose score is in [from, to); the last bucket includes 1. */
+export interface ReliabilityBucket {
+  from: number;
+  to: number;
+  commits: number;
+  meanScore: number;
+  /** Share of these commits that are incident-linked. */
+  observedRate: number;
+}
+
+/** What a score threshold alone would have let through; the gate's other rules are not applied. */
+export interface ThresholdOutcome {
+  threshold: number;
+  /** Commits that score below the threshold. */
+  approved: number;
+  /** `approved` / all commits. */
+  approveRate: number;
+  /** Incident-linked commits among `approved`. */
+  missed: number;
+  /** `missed` / all incident-linked commits (not / `approved`). Absent when there are none. */
+  missRate?: number;
+}
+
+/** Results for the commits of one source kind, or of one agent when `agentName` is set. */
+export interface SourceMetrics {
+  source: SourceKind;
+  agentName?: string;
+  commits: number;
+  positives: number;
+  baseRate: number;
+  meanScore?: number;
+  /** `ece`, `brier` and `auc` are absent when there are too few commits to measure them; `auc` also needs both labels. */
+  ece?: number;
+  brier?: number;
+  auc?: number;
 }
 
 /** Labelled commit for calibration/backtest. */

@@ -11,8 +11,9 @@ description: "Every key in .opendrs.yml with its default: thresholds, auto-appro
 |---|---|
 | `thresholds` | The green, yellow and red cut-offs, in absolute scores or percentiles of your calibrated history (ordering rule under [What opendrs refuses](#what-opendrs-refuses)) |
 | `autoApprove` | Whether auto-approval is on, the AI-review checks that must have passed, the merge method, the share of eligible PRs still routed to a human, the changed-lines ceiling and which lines count toward it |
-| `paths` | Blocked, unblocked, critical, instructions, ignored and test globs (see [Why the default block list is long](#why-the-default-block-list-is-long), [Your lists add to the defaults](#your-lists-add-to-the-defaults) and [Inert lines and the size cap](#inert-lines-and-the-size-cap)) |
+| `paths` | Blocked, unblocked, critical, config, instructions, ignored and test globs (see [Why the default block list is long](#why-the-default-block-list-is-long), [Your lists add to the defaults](#your-lists-add-to-the-defaults) and [Inert lines and the size cap](#inert-lines-and-the-size-cap)) |
 | `llm` | The optional LLM judge: provider, model, endpoint, API key variable, whether the PR body is included, diff size limit |
+| `aiReviewFindings` | The AI reviewers whose unresolved review threads raise the score; off while the list is empty (see [Count an AI reviewer's unresolved findings](github-action.md#count-an-ai-reviewers-unresolved-findings)) |
 | `history` | Lookback window, fix-commit pattern, commit cap, the `git log` timeout and the label horizon that `calibrate` and `backtest` skip |
 | `graph` | The import graph: on or off, depth and file cap |
 | `model` | Where `opendrs calibrate` writes the fitted model; priors are used until it exists |
@@ -90,7 +91,28 @@ paths:
           ".renovaterc.json"]
   unblock: []           # default block globs to drop, written exactly as above, e.g. ["**/go.mod"]
   critical: ["**/auth/**", "**/payment*/**", "**/billing/**", "**/security/**"]
-  # ignore and tests: a list you set replaces the default.
+  # config, ignore and tests: a list you set replaces the default.
+  # Files behind the paths.config signal, matched ignoring case; no weight until you calibrate.
+  config: [
+           # CI pipelines.
+           ".github/workflows/*.y*ml", "**/.gitlab-ci.y*ml", ".circleci/*.y*ml",
+           "**/azure-pipelines*.y*ml", ".buildkite/*.y*ml", "**/bitbucket-pipelines.yml",
+           "**/.travis.yml", "**/.drone.yml", "**/cloudbuild.y*ml", "**/Jenkinsfile",
+           # Infrastructure as code and containers.
+           "**/*.tf", "**/*.tf.json", "**/*.tfvars", "**/*.tfvars.json", "**/terragrunt.hcl",
+           "**/*.bicep", "**/Pulumi*.y*ml", "**/serverless.y*ml",
+           "**/cloudformation/**/*.{json,y*ml}", "**/ansible/**/*.y*ml", "**/Dockerfile",
+           "**/docker-compose*.y*ml", "**/compose.y*ml",
+           # Kubernetes and Helm.
+           "**/{k8s,kubernetes,helm,charts}/**/*.y*ml", "**/Chart.yaml", "**/kustomization.y*ml",
+           "**/helmfile.y*ml",
+           # Feature flags: data files only, not the code that reads them.
+           "**/{feature-flags,feature_flags,featureflags}/**/*.{json,toml,y*ml}",
+           "**/{feature-flags,feature_flags,featureflags}.{json,toml,y*ml}",
+           # Application config: data files directly in a config folder, and well-known names.
+           "**/config/*.{ini,json,properties,toml,y*ml}", "**/application.{properties,y*ml}",
+           "**/application-*.{properties,y*ml}", "**/appsettings.json", "**/appsettings.*.json",
+           "**/.env", "**/.env.{development,production,staging}"]
   # Scored as no risk (a lockfile bump stays green) but never auto-approved, like binary files.
   ignore: ["**/*.lock", "**/package-lock.json", "**/pnpm-lock.yaml", "**/go.sum", "**/dist/**",
            "**/vendor/**", "**/node_modules/**", "**/*.min.js", "**/*.snap"]
@@ -114,6 +136,9 @@ llm:
   verify:                     # the verification pass, see verification.html
     enabled: false            # one batched call that keeps, drops or downgrades each brief item
     maxTokens: 40000          # estimated prompt tokens above which the call is skipped (fails open)
+
+aiReviewFindings:
+  reviewers: []   # GitHub App slugs, e.g. ["coderabbitai"]; their unresolved threads raise the score (Action only)
 
 history:
   lookbackDays: 365
@@ -215,9 +240,9 @@ branch, written exactly as in the list, for example `unblock: ["**/go.mod"]` if 
 edits to code review alone. An `unblock` entry that is not a default block glob is a config error
 that lists the valid ones, so a typo cannot pass silently. `paths.unblock` wins over the same glob
 under `paths.block`. Default `critical` and `instructions` globs cannot be removed —
-`instructions` has no `unblock`-style escape at all. `paths.ignore` and `paths.tests`
-work the other way: a list you set replaces the default. In the Action, the self-modification
-guard keeps `.github/**`, `.opendrs.yml`, `.opendrs/**`, the action, `.gitmodules` and
+`instructions` has no `unblock`-style escape at all. `paths.config`, `paths.ignore` and
+`paths.tests` work the other way: a list you set replaces the default. In the Action, the
+self-modification guard keeps `.github/**`, `.opendrs.yml`, `.opendrs/**`, the action, `.gitmodules` and
 `.gitattributes` blocked whatever the lists say.
 
 ## Repositories that use Conventional Commits
@@ -253,5 +278,7 @@ opendrs refuses a config that would fail silently, naming the offending value:
   `0 < green < yellow ≤ red < 100` in percentile mode.
 - **`content.block`** entries must compile as JS regular expressions. JS has no inline flags such as
   `(?i)`, so write `[Dd]rop` instead.
+- **`aiReviewFindings.reviewers`** entries must be GitHub App slugs: letters, digits and `-`, with an
+  optional `[bot]` at the end. Any key other than `reviewers` is an error.
 - **`freezes`** need at least one of `days`, `from` or `to`, a real IANA timezone, `YYYY-MM-DD`
   dates with `from` ≤ `to`, and a `green` below `thresholds.green`.

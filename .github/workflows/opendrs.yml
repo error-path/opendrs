@@ -24,8 +24,9 @@ jobs:
     # job, not just that step, also keeps GITHUB_TOKEN from approving these PRs.
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    # GITHUB_TOKEN only checks out and, on fork PRs, comments; the opendrs-bot app token below does
-    # the rest, including enabling auto-merge. Write access is granted here, not at the top level.
+    # GITHUB_TOKEN only checks out; the opendrs-bot app token below does the rest, including enabling
+    # auto-merge. On fork PRs both are read-only or missing, so opendrs-fork.yml comments there. Write
+    # access is granted here, not at the top level.
     permissions:
       contents: read
       pull-requests: write

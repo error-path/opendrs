@@ -68,7 +68,7 @@ either.
 | Input | Default | Meaning |
 |---|---|---|
 | `github-token` | {% raw %}`${{ github.token }}`{% endraw %} | Token for the REST and GraphQL APIs. |
-| `base-config` | `true` | Read `.opendrs.yml` and the model from the PR's base commit. Leave it on. When `false`, the `llm` section, the `model` path and the model file itself still come from the base commit, so a PR cannot send the LLM key to its own `llm.baseUrl` or export another secret through `llm.apiKeyEnv`. |
+| `base-config` | `true` | Read `.opendrs.yml` and the model from the PR's base commit. Leave it on. When `false`, the `llm` and `aiReviewFindings` sections, the `model` path and the model file itself still come from the base commit, so a PR cannot send the LLM key to its own `llm.baseUrl` or export another secret through `llm.apiKeyEnv`. |
 | `llm-api-key` | empty | Exported as `llm.apiKeyEnv`, or the [provider's own variable](llm-judge.md#providers) such as `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`. Used only when `llm.enabled`. |
 | `comment` | `true` | Create or update the PR comment (found by the `<!-- opendrs -->` marker). A landing delay needs it: the comment records when the head commit became eligible. |
 | `labels` | `true` | Set the risk label, and (when `captain.enabled`) one of `captain:careful`, `captain:standard` or `captain:quick`, and remove stale ones. opendrs creates its labels (`risk:*`, `captain:*`, `opendrs:landing`, `opendrs:hold`, `opendrs:review-after-merge`) with their own colours and descriptions, and recolours one GitHub auto-created in default grey; a colour you chose is kept. |
@@ -109,7 +109,7 @@ Use the outputs in later steps, for example to request a reviewer on red PRs:
 | Permission | Needed for |
 |---|---|
 | `contents: read` | checkout |
-| `pull-requests: write` | comment, labels, approve, dismiss |
+| `pull-requests: write` | comment, labels, approve, dismiss, and reading review threads (`aiReviewFindings`, for which `read` is enough) |
 | `checks: read` | reading which AI-review checks passed (`autoApprove.requireAiReview.checks`) |
 | `contents: write` | enabling auto-merge or adding to the merge queue |
 | `issues: write` | only if the `risk:*` labels do not exist yet and label creation fails with 403 |
@@ -329,6 +329,58 @@ workflow from another. A PR cannot add its own fake reviewer workflow: a PR that
 `.github/**` is never auto-approved. The remaining risk is a job with the same name in another
 workflow that already exists on the base branch, so give the reviewer job a name no other job uses,
 such as `claude-review`, not `review` or `test`.
+
+### Count an AI reviewer's unresolved findings
+
+`requireAiReview` asks whether a review passed, not what it found. To let open findings raise the
+score, name the reviewers on the default branch:
+
+```yaml
+# .opendrs.yml on the default branch
+aiReviewFindings:
+  reviewers: ["coderabbitai"]   # GitHub App slugs, as in github.com/apps/<slug>
+```
+
+It is off by default: with no reviewer named, opendrs makes no extra API call and the score does not
+change. With one named, the Action lists the PR's review threads and adds the signal
+`ai_review.unresolved`, `log1p` of the number that count. The signal can only raise the score. It
+never approves a PR, and `requireAiReview` and every other approval rule apply as before. A PR with a
+thread that counts is never landed by [deferred review](#deferred-review-and-landing-delay).
+
+**Which threads count.** A thread counts when GitHub reports that a bot account with that slug wrote
+its first comment. A person's account never matches, whatever its name, and neither does a reviewer
+that posts through a normal user account. opendrs does not request the text of any comment.
+
+**When a thread stops counting.** Only when a person other than the PR's author resolves it. GitHub
+lets authors resolve threads on their own PR, so a thread the author resolved still counts. So does
+one a bot resolved, the reviewer itself included: an author can ask some reviewers to resolve their
+threads (CodeRabbit has a `resolve` command), and anyone with write access can run a workflow that
+resolves them. A finding the author fixed therefore keeps counting until someone else resolves it.
+
+**When the threads cannot be read** (an API error, a missing permission, an incomplete or unexpected
+reply, a thread opened by a deleted account, more than 1000 threads), the signal is `unknown`. It
+then counts as one thread in the score, and the PR always goes to a human. `opendrs score`, the MCP
+server and the fork workflow's `score-only` mode do not read threads, so with a reviewer named they
+always report it as unknown.
+
+**When findings are picked up.** Once per run, just before scoring. A review that finishes later does
+not start opendrs; its findings count on the next run: a push, a label change, a re-run of the job,
+or the sweep while the PR waits out a landing delay. Without `requireAiReview`, opendrs can approve a
+PR before the review arrives. Use both, and run opendrs after the review where you can, as in the
+workflow above.
+
+What it does not cover:
+
+- Every thread weighs the same. opendrs does not read severity.
+- Findings outside review threads are not counted: a review's summary text, a normal PR comment, or
+  a check run's annotations.
+- Anyone with write access can delete a reviewer's comment, and the thread goes with it. opendrs
+  cannot see that it existed. Opening a new PR for the same change also starts with no threads.
+- When a bot or an agent opened the PR, the person who drove it is not its author on GitHub, so a
+  thread that person resolves stops counting. The same goes for an author's second account, if it
+  has write access.
+- The weight, 0.5, is set by hand and has not been backtested: git history does not record review
+  threads. One thread moves a score of 0.20 to about 0.26, three to about 0.33.
 
 ## Author self-check (advisory)
 
@@ -683,6 +735,7 @@ Limits of the opt-in workflow:
 | `Base commit ... is not in the checkout` | Set `fetch-depth: 0` on `actions/checkout`. |
 | `GitHub refused the approval (403)` | Enable *Allow GitHub Actions to create and approve pull requests*, and grant `pull-requests: write`. |
 | `Could not read check runs (403)` | Add `checks: read`. Until then, required AI-review checks count as missing. |
+| `Could not read the PR's review threads` | Grant `pull-requests: read` or `write`. Until the threads can be read, a PR in a repository that names an `aiReviewFindings` reviewer goes to a human. |
 | `Could not write the PR comment (403)` | Add `pull-requests: write`. Expected on fork PRs; to comment on them, see [Fork pull requests](#fork-pull-requests). |
 | `need a workflow_run event` | `mode: score-only` and `mode: fork-comment` run only in the [fork workflow](#opt-in-comment-the-score-on-fork-prs), which is triggered by `workflow_run`. |
 | `Merge-base commit ... is not in the checkout` | In the fork workflow's score job, check out your repository with `fetch-depth: 0`. If the base branch moved after the checkout, re-run the job. |

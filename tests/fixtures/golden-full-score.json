@@ -253,6 +253,13 @@
       "evidence": []
     },
     {
+      "id": "paths.config",
+      "value": 0,
+      "status": "observed",
+      "summary": "No changed file in config paths",
+      "evidence": []
+    },
+    {
       "id": "tests.missing",
       "value": 1,
       "status": "derived",
@@ -279,6 +286,24 @@
           "detail": "test file deleted"
         }
       ]
+    },
+    {
+      "id": "source.agent",
+      "value": 1,
+      "status": "derived",
+      "summary": "An AI coding agent wrote part of this change",
+      "evidence": [
+        {
+          "detail": "commit 4065b95: trailer \"Co-Authored-By: Claude <noreply@anthropic.com>\""
+        }
+      ]
+    },
+    {
+      "id": "source.bot",
+      "value": 0,
+      "status": "derived",
+      "summary": "No bot account wrote this change",
+      "evidence": []
     }
   ],
   "contributions": [

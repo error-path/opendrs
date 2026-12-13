@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { defaultConfig } from "../../src/domain/config.js";
 import { loadModel } from "../../src/engine.js";
 import { DEFAULT_WEIGHTS } from "../../src/model/defaults.js";
+import { fitModel } from "../../src/model/calibrate.js";
 import { MAX_MODEL_COEFFICIENT, parseModelWeights } from "../../src/model/schema.js";
+import { syntheticRows } from "./synthetic.js";
 
 /** A small valid model; each test changes one field of it. */
 const validModel = () => ({
@@ -44,6 +46,9 @@ describe("parseModelWeights", () => {
     ["a prior past the bound", JSON.stringify({ ...validModel(), priors: { "blast.dependents": 21 } }), "priors"],
     ["an unknown signal id in priors", JSON.stringify({ ...validModel(), priors: { "size.made_up": 1 } }), "priors"],
     ["a negative llm.* weight", JSON.stringify({ ...validModel(), weights: { "llm.risk.security": -3 } }), "weights"],
+    ["a negative source.* weight", JSON.stringify({ ...validModel(), weights: { "source.agent": -0.1 } }), "weights"],
+    ["a negative ai_review.* weight", JSON.stringify({ ...validModel(), weights: { "ai_review.unresolved": -0.1 } }), "weights"],
+    ["a prior for an ai_review.* signal", JSON.stringify({ ...validModel(), priors: { "ai_review.unresolved": -5 } }), "priors"],
     ["a percentile score above 1", JSON.stringify({ ...validModel(), percentiles: { "50": 0.1, "90": 1.5 } }), "percentiles"],
     ["a percentile key that is not a number", JSON.stringify({ ...validModel(), percentiles: { median: 0.1 } }), "percentiles"],
     ["percentile scores out of order", JSON.stringify({ ...validModel(), percentiles: { "50": 0.9, "90": 0.1 } }), "percentiles"],
@@ -51,6 +56,36 @@ describe("parseModelWeights", () => {
     const parsed = parseModelWeights(text);
     expect(parsed).toHaveProperty("problem");
     if ("problem" in parsed) expect(parsed.problem).toContain(field);
+  });
+
+  const oldMetrics = { commits: 100, positives: 12, baseRate: 0.12, capturedAt: { "5": 0.1, "10": 0.2, "50": 0.8 }, auc: 0.7 };
+
+  it("keeps metrics written before calibration, the sweep and the source breakdown existed", () => {
+    expect(parseModelObject({ ...validModel(), metrics: oldMetrics })).toEqual({ model: { ...validModel(), metrics: oldMetrics } });
+  });
+
+  it("keeps the metrics calibrate writes today", () => {
+    const { metrics } = fitModel(syntheticRows(400).map((row) => ({ ...row, source: "agent" as const, agentName: "Claude Code" })));
+    expect(parseModelObject({ ...validModel(), metrics })).toEqual({ model: { ...validModel(), metrics } });
+  });
+
+  it.each([
+    ["not an object", "good"],
+    ["missing the AUC", { ...oldMetrics, auc: undefined }],
+    ["holding a calibration that is not numbers", { ...oldMetrics, calibration: { ece: "0", brier: 0, meanScore: 0, reliability: [] } }],
+    ["holding a sweep that is not a list", { ...oldMetrics, thresholdSweep: {} }],
+    ["holding an agent name with a terminal escape", { ...oldMetrics, bySource: [{ source: "agent", agentName: "\u001b[2J", commits: 1, positives: 0, baseRate: 0 }] }],
+  ])("drops metrics %s, and still uses the weights", (_, metrics) => {
+    expect(parseModelObject({ ...validModel(), metrics })).toEqual({ model: validModel() });
+  });
+
+  it("accepts the signals that have no default weight, as calibrate writes them", () => {
+    expect(parseModelObject({ ...validModel(), weights: { "paths.config": -0.2, "source.agent": 0.4, "source.bot": 0 } })).toHaveProperty("model");
+  });
+
+  it("accepts a weight for the opt-in ai_review.unresolved signal, which the default weights leave out", () => {
+    expect(parseModelObject({ ...validModel(), weights: { "ai_review.unresolved": 0.2 } })).toHaveProperty("model");
+    expect(DEFAULT_WEIGHTS.weights).not.toHaveProperty(["ai_review.unresolved"]);
   });
 
   it("accepts weights at the bound and rejects them just past it", () => {

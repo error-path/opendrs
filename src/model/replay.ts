@@ -1,10 +1,11 @@
 import type { OpendrsConfig } from "../domain/config.js";
-import type { CommitInfo, HistoryIndex, Signal } from "../domain/types.js";
+import type { CommitInfo, HistoryIndex, Signal, SourceKind } from "../domain/types.js";
 import { computeSignals, makeContext } from "../engine.js";
 import { loadDiff } from "../git/diff.js";
 import { git } from "../git/exec.js";
 import { buildHistoryIndex } from "../git/history.js";
 import { buildDependencyGraph } from "../graph/graph.js";
+import { agentPatterns, detectCommitSources } from "../policy/source.js";
 import type { HistoryRunOptions } from "./calibrate.js";
 import { labelCommits, loadIncidents } from "./label.js";
 
@@ -15,6 +16,10 @@ export interface ReplayRow {
   time: number;
   label: 0 | 1;
   signals: Signal[];
+  /** Who wrote the commit; absent in rows that were not replayed from git. */
+  source?: SourceKind;
+  /** The agent's name; only for an `agent` commit. */
+  agentName?: string;
 }
 
 export interface ReplayResult {
@@ -51,8 +56,11 @@ export async function windowedCommits(
 }
 
 /**
- * Walk non-merge commits newest-first (bounded by since/maxCommits) and compute each commit's
+ * Walks non-merge commits newest-first (bounded by since/maxCommits) and computes each commit's
  * signals as of its parent: diff parent..sha, history cut at the commit time.
+ *
+ * @param opts - The repository, its config, the history window and optional external labels.
+ * @returns The labelled rows with their source, how many commits were unreadable, and the warnings to show.
  */
 export async function replayHistory(opts: HistoryRunOptions): Promise<ReplayResult> {
   const { repoDir, config } = opts;
@@ -87,14 +95,23 @@ export async function replayHistory(opts: HistoryRunOptions): Promise<ReplayResu
     labels = new Map(labelled.map((l) => [l.sha, l.label]));
   }
 
+  const patterns = agentPatterns(config);
   const rows = await mapLimit(
     commits,
     CONCURRENCY,
-    async (c): Promise<ReplayRow | undefined> => {
+    async (commit): Promise<ReplayRow | undefined> => {
       try {
-        const diff = await loadDiff(repoDir, c.parents[0]!, c.sha, config, { resolved: true });
-        const ctx = makeContext(repoDir, diff, config, history, graph, c.time);
-        return { sha: c.sha, time: c.time, label: labels.get(c.sha) ?? 0, signals: await computeSignals(ctx) };
+        const diff = await loadDiff(repoDir, commit.parents[0]!, commit.sha, config, { resolved: true });
+        const ctx = makeContext(repoDir, diff, config, history, graph, commit.time);
+        ctx.source = detectCommitSources(commit, patterns);
+        return {
+          sha: commit.sha,
+          time: commit.time,
+          label: labels.get(commit.sha) ?? 0,
+          signals: await computeSignals(ctx),
+          source: commit.source,
+          ...(commit.agentName !== undefined && { agentName: commit.agentName }),
+        };
       } catch {
         // One unreadable commit (e.g. a shallow-clone boundary) must not abort a long replay.
         return undefined;

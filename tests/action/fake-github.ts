@@ -62,7 +62,8 @@ export type Op =
   | "mergeSettings"
   | "enableAutoMerge"
   | "enqueue"
-  | "requestReviewers";
+  | "requestReviewers"
+  | "reviewThreads";
 
 export interface FakeGitHub {
   /** GraphQL `viewer.login`. For GITHUB_TOKEN that is "github-actions", without "[bot]". */
@@ -91,6 +92,8 @@ export interface FakeGitHub {
   protection?: { required_pull_request_reviews?: { dismiss_stale_reviews?: boolean; required_approving_review_count?: number } };
   mergeQueue: boolean;
   mergeCommitAllowed: boolean;
+  /** Review threads on PR #7, as `reviewThread` builds them. */
+  reviewThreads: unknown[];
   /** Operations that answer 403. */
   forbid: Set<Op>;
   /** Operations that answer 500. */
@@ -104,6 +107,33 @@ export interface FakeGitHub {
 
 const json = (status: number, data: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", ...headers } });
+
+/**
+ * Builds a review thread as GraphQL returns it.
+ *
+ * @param author - The author of the thread's first comment; null for a deleted account.
+ * @param resolution - Whether and by whom the thread is resolved; open by default.
+ * @returns The thread node.
+ */
+export const reviewThread = (author: { __typename: string; login: string } | null, resolution: { isResolved: boolean; resolvedBy: { login: string } | null } = { isResolved: false, resolvedBy: null }) => ({
+  ...resolution,
+  comments: { nodes: [{ author }] },
+});
+
+/**
+ * Builds one page of review threads as GraphQL returns it.
+ *
+ * @param nodes - The page's threads.
+ * @param page - The total GitHub reports (the page's length by default), and the cursor of the next page if there is one.
+ * @returns The `data` of the reply.
+ */
+export const reviewThreadsPage = (nodes: unknown[], page: { totalCount?: number; endCursor?: string } = {}) => ({
+  repository: {
+    pullRequest: {
+      reviewThreads: { totalCount: page.totalCount ?? nodes.length, pageInfo: { hasNextPage: page.endCursor !== undefined, endCursor: page.endCursor ?? null }, nodes },
+    },
+  },
+});
 
 /** Stub global fetch with a small in-memory GitHub for PR #7 of o/r. */
 export function installFakeGitHub(init: Partial<FakeGitHub> = {}): FakeGitHub {
@@ -121,6 +151,7 @@ export function installFakeGitHub(init: Partial<FakeGitHub> = {}): FakeGitHub {
     rules: [STALE_APPROVALS_DISMISSED],
     mergeQueue: false,
     mergeCommitAllowed: true,
+    reviewThreads: [],
     forbid: new Set(),
     fail: new Set(),
     reject: new Set(),
@@ -147,6 +178,7 @@ export function installFakeGitHub(init: Partial<FakeGitHub> = {}): FakeGitHub {
       return json(200, { data: data() });
     };
     if (query.includes("viewer")) return gql("viewer", () => ({ viewer: { login: gh.viewer } }));
+    if (query.includes("reviewThreads")) return gql("reviewThreads", () => reviewThreadsPage(gh.reviewThreads));
     for (const [mutation, op] of [["disablePullRequestAutoMerge", "disableAutoMerge"], ["dequeuePullRequest", "dequeue"]] as const) {
       if (!query.includes(mutation)) continue;
       if (gh.mergeStateError && !gh.forbid.has(op) && !gh.fail.has(op)) {

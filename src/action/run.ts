@@ -16,6 +16,7 @@ import { DEFAULT_WEIGHTS } from "../model/defaults.js";
 import { assignReviewer, suggestReviewers } from "../policy/reviewers.js";
 import { cell } from "../report/escape.js";
 import { renderMarkdown } from "../report/markdown.js";
+import { readAiReviewFindings } from "./ai-review.js";
 import { logBaseConfigSource, readBaseConfig, readBaseModel, requireCommit } from "./base-settings.js";
 import { HOLD_LABEL, changesRequested, eligibleMarker, noreplyLogin, ownApprovals, readEligibleSince, reconcileApproval, stopMerge, withdraw } from "./approval.js";
 import { GitHubError, type IssueComment, isSelf, sameLogin, unlessForbidden, type GitHubClient } from "./github.js";
@@ -112,7 +113,8 @@ async function loadSettings(dependencies: ActionDeps, base: string): Promise<{ c
         "Auto-approval still refuses PRs that modify it. The llm section and the model still come from the base commit.",
     );
     // Never let a PR choose where the LLM key is sent (llm.baseUrl) or which secret is exported (llm.apiKeyEnv).
-    config = { ...(await loadConfig(dependencies.repoDir)), llm: baseConfig.llm, model: baseConfig.model };
+    // Nor drop the AI reviewer whose findings count against it.
+    config = { ...(await loadConfig(dependencies.repoDir)), llm: baseConfig.llm, model: baseConfig.model, aiReviewFindings: baseConfig.aiReviewFindings };
   } else {
     logBaseConfigSource(dependencies.io, base, hasConfigFile);
   }
@@ -221,6 +223,13 @@ async function failClosed({ client, io }: ActionDeps, pr: PullRequest): Promise<
   }
 }
 
+/**
+ * Does the work of {@link runPullRequest}, without its fail-closed handling.
+ *
+ * @param d - The run's dependencies.
+ * @param pr - The pull request.
+ * @returns The score, tier and decision, and whether opendrs approved the head commit.
+ */
 async function scorePullRequest(d: ActionDeps, pr: PullRequest): Promise<ActionOutcome> {
   const { client, io } = d;
   await requireCommit(d.repoDir, pr.base.sha, "Base");
@@ -265,6 +274,10 @@ async function scorePullRequest(d: ActionDeps, pr: PullRequest): Promise<ActionO
   const firstRun =
     previousState === undefined ? 1 : previousState.firstRun ?? (previousState.first !== undefined ? 1 : previousState.run);
 
+  // Read last, so that a review that finished while the job ran still counts.
+  const { reviewers } = config.aiReviewFindings;
+  const aiReviewFindings = reviewers.length > 0 ? await readAiReviewFindings(client, io, pr.number, pr.user?.login, reviewers) : undefined;
+
   const result = await io.group("Score", async () => {
     const r = await scoreDiff({
       repoDir: d.repoDir,
@@ -287,6 +300,7 @@ async function scorePullRequest(d: ActionDeps, pr: PullRequest): Promise<ActionO
         draft: pr.draft,
         changesRequestedBy,
       },
+      aiReviewFindings,
       brief: d.inputs.brief ? { maxTokens: config.brief.maxTokens, firstHead, firstRun, onError: (m) => io.warning(m) } : undefined,
     });
     io.info(`score ${r.score.toFixed(3)}, tier ${r.tier}, decision ${r.policy.decision}`);

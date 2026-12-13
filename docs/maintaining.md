@@ -69,6 +69,10 @@ npm, and finishing.
    that file from the PR's base commit before running it, so a PR never runs its own copy of the pin:
    the pins PR is still scored by the previous release, and the new one applies from the next PR.
 
+   Then update the three `error-path/opendrs@` pins in `.github/workflows/opendrs-fork.yml` to the
+   new release, in a PR of your own or by merging Dependabot's if it opened one. Check that the SHA is
+   the tag's commit (`git rev-parse v0.7.2^{commit}`): no test can tell a release commit from another.
+
    If a workflow cannot run, every step still works by hand: `npm run release:prepare -- 0.7.2` on
    a branch and a PR; `git tag v0.7.2 && git push origin v0.7.2` after the merge;
    `git tag -f v0 v0.7.2 && git push -f origin v0`; `mcp-publisher login github` and

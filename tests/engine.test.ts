@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultConfig, parseConfig } from "../src/domain/config.js";
-import type { HistoryIndex, PolicyOutcome } from "../src/domain/types.js";
+import type { HistoryIndex, ModelWeights, PolicyOutcome } from "../src/domain/types.js";
+import { DEFAULT_WEIGHTS } from "../src/model/defaults.js";
+import { scoreSignals } from "../src/model/logistic.js";
+import { parseModelWeights } from "../src/model/schema.js";
 import { makeRepo, type TestRepo } from "./helpers/repo.js";
 
 const POLICY: PolicyOutcome = { tier: "green", decision: "auto-approve", reasons: [], rules: [], hardBlocked: false, sampled: false, mergeMethod: "queue", suggestedReviewers: [], landingDelayMinutes: 0 };
@@ -60,6 +63,33 @@ describe("scoreDiff source", () => {
     repo.commit({ "a.ts": "3\n" }, "chore: bump", DEPENDABOT);
     expect((await score("side")).source).toMatchObject({ kind: "bot", name: "dependabot[bot]", verified: false });
     expect((await score("side", { login: "dependabot[bot]", type: "Bot" })).source).toMatchObject({ kind: "bot", verified: true });
+  });
+
+  it("gives config and agent changes no weight in the default model or in a model file from before the signals", async () => {
+    repo.git("checkout", "-q", "-b", "side");
+    repo.commit({ "infra/main.tf": "a = 1\n" }, CLAUDE);
+    const oldModel = { ...DEFAULT_WEIGHTS, weights: { ...DEFAULT_WEIGHTS.weights, "size.churn": 0.5 } };
+    expect(Object.keys(oldModel.weights).filter((id) => id === "paths.config" || id.startsWith("source."))).toEqual([]);
+    expect(parseModelWeights(JSON.stringify(oldModel))).toEqual({ model: oldModel });
+    for (const model of [DEFAULT_WEIGHTS, oldModel]) {
+      const result = await scoreDiff({ repoDir: repo.dir, base: "main", head: "side", config: defaultConfig(), llm: null, graph: null, model });
+      const isNew = (id: string) => id === "paths.config" || id.startsWith("source.");
+      const added = result.signals.filter((signal) => isNew(signal.id));
+      expect(added.map(({ id, value }) => [id, value])).toEqual([["paths.config", 1], ["source.agent", 1], ["source.bot", 0]]);
+      const without = scoreSignals(result.signals.filter((signal) => !isNew(signal.id)), model);
+      expect(result.score).toBe(without.score);
+      expect(result.contributions).toEqual(without.contributions);
+    }
+  });
+
+  it("does not list an unknown signal the model has no weight for: it is not counted as risk", async () => {
+    repo.git("checkout", "-q", "-b", "side");
+    repo.commit({ "a.ts": "3\n" }, "human work");
+    const scoreWithoutCommits = (model: ModelWeights) =>
+      scoreDiff({ repoDir: repo.dir, base: "main", head: "side", config: defaultConfig(), llm: null, graph: null, model, pullRequestCommits: [] });
+    expect((await scoreWithoutCommits(DEFAULT_WEIGHTS)).unknowns).not.toContain("source.agent");
+    const weighing = { ...DEFAULT_WEIGHTS, weights: { ...DEFAULT_WEIGHTS.weights, "source.agent": 0.4 } };
+    expect((await scoreWithoutCommits(weighing)).unknowns).toContain("source.agent");
   });
 
   it("scores a root commit against the empty tree", async () => {

@@ -1,4 +1,5 @@
 import type { ModelWeights } from "../domain/types.js";
+import { AI_REVIEW_SIGNAL_ID } from "../signals/ai-review.js";
 
 /*
  * Hand-set prior weights, used until `opendrs calibrate` fits the repo's own history.
@@ -30,6 +31,8 @@ import type { ModelWeights } from "../domain/types.js";
  *   they get 0.6 (a bit under paths.critical); performance, structural and complex say "look
  *   closer" rather than "this is wrong" and get 0.3. All positive: like llm.semantic, the judge can
  *   only add risk. Calibration floors every llm.* weight at 0 for the same reason.
+ * - UNWEIGHTED_SIGNAL_IDS have no prior weight, i.e. 0: no experiment supports one yet
+ *   (docs/experiments.md, "Config-path and authorship signals").
  * - intercept -2.85 puts an empty diff at ≈ 0.05.
  */
 export const DEFAULT_WEIGHTS: ModelWeights = {
@@ -72,3 +75,37 @@ export const DEFAULT_WEIGHTS: ModelWeights = {
     "tests.missing": 0.5,
   },
 };
+
+/**
+ * Signals that are computed but have no default weight, so only a calibrated model can weigh them.
+ * The `lang.*` code families are the same, and are listed in `LANGUAGE_FAMILIES`.
+ */
+export const UNWEIGHTED_SIGNAL_IDS: readonly string[] = ["paths.config", "source.agent", "source.bot"];
+
+/**
+ * Checks whether a signal may only ever raise the score, so its weight must not be negative. The
+ * LLM judge can be talked round (spec §8), the `source.*` signals are read from commit text (with a
+ * negative weight, adding an agent trailer would lower the score), and an AI reviewer's findings must
+ * never make a PR look safer.
+ *
+ * @param id - The signal's id.
+ * @returns True for `llm.*`, `source.*` and `ai_review.unresolved`.
+ */
+export const isRaiseOnlySignal = (id: string): boolean => id.startsWith("llm.") || id.startsWith("source.") || id === AI_REVIEW_SIGNAL_ID;
+
+/**
+ * Prior weight of the opt-in `ai_review.unresolved` signal. Hand-set and not backtested: git history
+ * holds no review threads to fit it on. One unresolved thread adds +0.35 to the logit, ten add +1.2.
+ * Kept out of DEFAULT_WEIGHTS so that nothing changes, calibrate's output included, while it is off.
+ */
+const AI_REVIEW_PRIOR_WEIGHT = 0.5;
+
+/**
+ * Gives a model a weight for `ai_review.unresolved`; called only when the config names an AI reviewer.
+ *
+ * @param model - The default or calibrated model.
+ * @returns A copy with the model's own weight for the signal, never below 0, or the prior when it has none.
+ */
+export function withAiReviewWeight(model: ModelWeights): ModelWeights {
+  return { ...model, weights: { ...model.weights, [AI_REVIEW_SIGNAL_ID]: Math.max(0, model.weights[AI_REVIEW_SIGNAL_ID] ?? AI_REVIEW_PRIOR_WEIGHT) } };
+}
