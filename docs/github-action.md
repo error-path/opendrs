@@ -410,7 +410,8 @@ Both are off by default; see the config reference for `autoApprove.deferredRevie
 **Deferred review** lands a PR whose score is just above green now and asks for a human review
 after merge. The decision is `deferred-review`; the Action approves it like `auto-approve`, says
 so in the approval, requests the suggested reviewers when they map to GitHub logins, and adds the
-label `opendrs:review-after-merge`.
+label `opendrs:review-after-merge`. A PR with an `unknown` signal that could add risk goes to a human
+instead, for example when the import graph is off or does not support a changed file's language.
 
 **Landing delay** holds the approval of an eligible PR for `landingDelayMinutes` after its head
 commit became eligible, so a person can still veto it. While the delay runs the PR carries the

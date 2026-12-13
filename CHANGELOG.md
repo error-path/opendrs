@@ -31,6 +31,9 @@ All notable changes to opendrs. Versions follow [Semantic Versioning](https://se
 
 - `calibrate` no longer says the saved model was refitted when it kept the default weights (#172).
 - Malformed `metrics` in a model file are ignored instead of crashing `backtest`.
+- With `autoApprove.deferredReview` on, a PR with an unknown signal that could add risk always goes to
+  a human. Before, a higher score could move such a PR from human review into the deferred band, where
+  it landed before its review.
 
 ## 0.8.0 - 2026-12-04
 

@@ -863,6 +863,29 @@ describe("decide: deferred review", () => {
   });
 });
 
+describe("decide: a higher score never lands a PR that a lower one would not", () => {
+  const deferring = { autoApprove: { sampleRate: 0, deferredReview: { enabled: true, below: 0.5 } } };
+  const decisionsByScore = (signals: Signal[]) =>
+    Array.from({ length: 99 }, (_, index) => decide(input({ score: (index + 1) / 100, signals, cfg: deferring })).decision);
+
+  it.each(["blast.dependents", "tests.missing", "paths.critical"])("with %s unknown, every score above the first one sent to a human goes to a human too", (id) => {
+    const decisions = decisionsByScore([unknown(id, 0)]);
+    const firstHumanReview = decisions.indexOf("human-review");
+    expect(firstHumanReview).toBeGreaterThan(0);
+    expect(new Set(decisions.slice(firstHumanReview))).toEqual(new Set(["human-review"]));
+  });
+
+  it("still defers a PR in the band when nothing that matters to the score is unknown", () => {
+    expect(new Set(decisionsByScore([]).slice(29, 49))).toEqual(new Set(["deferred-review"]));
+    expect(new Set(decisionsByScore([unknown("paths.config", 0)]).slice(29, 49))).toEqual(new Set(["deferred-review"]));
+  });
+
+  it("says why an unknown stops a deferral whose worst case is still inside the band", () => {
+    const outcome = decide(input({ score: 0.32, signals: [unknown("blast.dependents", Math.log1p(10))], cfg: deferring }));
+    expect(outcome.reasons[0]).toMatch(/^unknown blast\.dependents could raise the score to 0\.\d\d \(yellow\); deferred review needs every weighted signal to be known$/);
+  });
+});
+
 describe("decide: landing delay", () => {
   const agent: Authorship = { kind: "agent", name: "Claude Code", evidence: [], verified: false };
   const cfg = (auto: number, sources: Record<string, unknown> = {}) => ({ autoApprove: { sampleRate: 0, landingDelayMinutes: auto }, sources });

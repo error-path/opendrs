@@ -32938,10 +32938,10 @@ function decide(input2) {
   }
   const worst = sigmoid(input2.logit + lifts.reduce((n, l) => n + l.lift, 0));
   const worstTier = tierOf(worst, thresholds);
-  if (worstTier !== tier || deferrable && worst >= deferredBelow) {
+  if (worstTier !== tier || deferrable && lifts.length > 0) {
     const alone = lifts.sort((a, b) => b.lift - a.lift).map((l) => `${l.id} \u2192 ${sigmoid(input2.logit + l.lift).toFixed(2)}`).join(", ");
     const reason = lifts.length === 1 ? `unknown ${lifts[0].id} could raise the score to ${worst.toFixed(2)} (${worstTier})` : `unknown signals could together raise the score to ${worst.toFixed(2)} (${worstTier}); alone: ${alone}`;
-    fire("human-review", reason, "unknowns");
+    fire("human-review", deferrable ? `${reason}; deferred review needs every weighted signal to be known` : reason, "unknowns");
   }
   if (input2.pr?.draft) fire("human-review", "draft PR: never auto-approved while in draft", "draft");
   const objectors = input2.pr?.changesRequestedBy ?? [];
