@@ -157,19 +157,6 @@ describe("fitModel: llm.semantic stays raise-only", () => {
     });
     expect(fitModel(rows).weights["llm.risk.logic_bug"]).toBe(0);
   });
-
-  it("clamps a negative fitted ai_review.* weight to 0 too", () => {
-    const rows = Array.from({ length: 300 }, (_, index) => {
-      const label = (index % 5 === 0 ? 1 : 0) as 0 | 1;
-      return {
-        sha: String(index),
-        time: index,
-        label,
-        signals: [{ id: "ai_review.unresolved", value: label ? 0 : 2, status: "observed" as const, summary: "", evidence: [] }],
-      };
-    });
-    expect(fitModel(rows).weights["ai_review.unresolved"]).toBe(0);
-  });
 });
 
 describe("fitModel: signals without a default weight", () => {
@@ -192,7 +179,7 @@ describe("fitModel: signals without a default weight", () => {
     expect(parseModelWeights(JSON.stringify(model))).toHaveProperty("model");
   });
 
-  it.each(["source.agent", "source.bot"])("clamps a negative fitted %s weight to 0", (id) => {
+  it.each(["source.agent", "source.bot", "ai_review.unresolved"])("clamps a negative fitted %s weight to 0", (id) => {
     // Buggy commits are also the small ones, so the fit beats the priors and is the model returned.
     const rows = separatedRows(id, 0).map((row) => ({
       ...row,
