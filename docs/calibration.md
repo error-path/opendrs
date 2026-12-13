@@ -27,7 +27,8 @@ between -20 and 20 (and so must every prior, the value used for a signal that co
 measured), every signal id must be one opendrs knows, `llm.*` weights must be 0 or more
 (the judge can only add risk), and the percentile scores must be between 0 and 1 and rise with the
 percentile. A file that fails any check is ignored with a warning that names the field, and the
-default weights are used, reported as `model: default`.
+default weights are used, reported as `model: default`. The recorded `metrics` are only printed, so
+malformed ones are dropped and the weights are still used.
 
 ## Labels: which commits count as incident-linked
 
@@ -207,6 +208,27 @@ report 0.7 to 0.8.
 **Base rate.** The share of commits labelled positive. With a base rate of 3 %, a model can look
 accurate while catching nothing, which is why opendrs reports capture rates instead of accuracy.
 
+**ECE and Brier score.** These say whether a score can be read as a probability, which AUC does not.
+The expected calibration error (ECE) sorts commits into ten score buckets (0.0 to 0.1, 0.1 to 0.2,
+and so on), takes the gap between each bucket's mean score and the share of its commits that are
+incident-linked, and averages the gaps weighted by commits. The reliability table prints the buckets
+that hold commits. The Brier score is the mean squared gap between a commit's score and its 0 or 1
+label. 0 is perfect for both. A model that always scores the base rate has an ECE of 0 and catches
+nothing, so read ECE next to AUC, and the Brier score next to the base-rate figure printed beside it.
+
+`calibrate` prints both for its held-out commits. `backtest` prints them for the model in use: the
+calibrated one (the held-out or recorded row) when there is one, otherwise the default priors. Both
+warn when ECE is above 0.1 on at least 100 commits with at least one positive. With the default
+priors, the fix to try is `opendrs calibrate`. With a calibrated model, run it again once there is
+newer labelled history; if ECE stays high, `thresholds.mode: percentile` gates on a score's rank
+instead of its value. The labels are noisy (see above), so a high ECE can also come from them.
+
+**By source.** The same commits split into human, bot and agent, recognised from commit authors and
+trailers as the [authorship policy](policy.md) does, and then one row per agent with at least 100
+commits. A group under 100 commits shows its counts, base rate and mean score but no ECE, Brier
+score or AUC. If agent commits have a higher base rate than their mean score, `sources.agent.green`
+sets a stricter threshold for them.
+
 **Commits and positives.** With fewer than about 50 positives the numbers move a lot between runs
 and windows; read them as rough. `backtest` evaluates the calibrated model only on commits newer
 than its training window (`trainedOn.to` in the model file), so it never scores a commit it was
@@ -256,6 +278,25 @@ thresholds:
   yellow: 90
   red: 95
 ```
+
+`backtest` also prints a threshold sweep for the model in use, with one row per score threshold from
+0.05 to 0.9:
+
+| Column | Meaning |
+|---|---|
+| approved, approve rate | commits that score below the threshold, and their share of all commits |
+| missed | incident-linked commits among the approved ones |
+| miss rate | missed / **all incident-linked commits**. It is not the share of approved commits that were bad, which is missed / approved. |
+
+The sweep checks the score threshold only. The real gate also applies blocked paths, the size cap,
+the source policy and its other rules, so its approve rate and miss rate differ. The thresholds are
+score values, as in `thresholds.mode: absolute`. The sweep does not recommend one.
+
+`backtest --json` has these figures under each model's metrics: `calibration` (`ece`, `brier`,
+`meanScore`, `reliability`), `thresholdSweep` and `bySource`. `missRate` is left out when there are no
+incident-linked commits. `calibrate` records the same fields under `metrics` in the model file. A
+model file from an earlier version still loads, but has no figures to print until `calibrate` runs
+again or newer commits can be tested.
 
 Re-run `calibrate` every few months, or after large changes to the codebase or team, and compare
 with `backtest` before you commit the new model.

@@ -11,7 +11,7 @@ import { DEFAULT_WEIGHTS } from "./defaults.js";
 import { timeSplit } from "./fit.js";
 import { blamedLinesBySha, labelCommits, loadIncidents } from "./label.js";
 import { scoreSignals } from "./logistic.js";
-import { captureCurve, evaluate } from "./metrics.js";
+import { calibrationWarning, captureCurve, evaluateRows } from "./metrics.js";
 import { GRAPH_APPROXIMATION_NOTE, replayHistory, windowedCommits, type ReplayRow } from "./replay.js";
 import { VERSION } from "../version.js";
 
@@ -111,15 +111,19 @@ export async function focusHitRate(opts: HistoryRunOptions & { maxTokens?: numbe
 }
 
 /**
- * Default priors on every commit. A calibrated model only on the commits after its training window
- * (`trainedOn.to`; the newest 20 % when the model does not record one), with the default priors
- * evaluated on those same commits.
+ * Evaluates the default priors on every commit, and a calibrated model only on the commits after its
+ * training window (`trainedOn.to`; the newest 20 % when the model does not record one), with the
+ * default priors evaluated on those same commits.
+ *
+ * @param rows - The replayed commits.
+ * @param model - The calibrated model, when there is one.
+ * @returns The report, with a note when the model in use is poorly calibrated.
  */
 export function backtestRows(rows: ReplayRow[], model?: ModelWeights): BacktestReport {
   const labels = rows.map((r) => r.label);
   const scores = rows.map((r) => scoreSignals(r.signals, DEFAULT_WEIGHTS).score);
   const report: BacktestReport = {
-    default: evaluate(scores, labels),
+    default: evaluateRows(rows, DEFAULT_WEIGHTS),
     curve: captureCurve(scores, labels),
     notes: ["Labels of the newest commits are incomplete: recent regressions may not be reverted or fixed yet."],
   };
@@ -137,10 +141,12 @@ export function backtestRows(rows: ReplayRow[], model?: ModelWeights): BacktestR
         `No replayed commit is newer than the calibrated model's training window (up to ${model.trainedOn?.to}), so it has no held-out metrics.`,
       );
     } else {
-      const heldOutLabels = heldOut.map((r) => r.label);
-      report.calibrated = evaluate(heldOut.map((r) => scoreSignals(r.signals, model).score), heldOutLabels);
-      report.defaultOnHeldOut = evaluate(heldOut.map((r) => scoreSignals(r.signals, DEFAULT_WEIGHTS).score), heldOutLabels);
+      report.calibrated = evaluateRows(heldOut, model);
+      report.defaultOnHeldOut = evaluateRows(heldOut, DEFAULT_WEIGHTS);
     }
   }
+  const metricsInUse = model ? (report.calibrated ?? report.recorded) : report.default;
+  const warning = metricsInUse && calibrationWarning(metricsInUse, model !== undefined);
+  if (warning) report.notes.push(warning);
   return report;
 }

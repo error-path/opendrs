@@ -22,7 +22,8 @@ author controls, so no per-source setting may loosen the base gate (schema enfor
 - `SourceKind = "human" | "bot" | "agent"`.
 - `Authorship { kind, name, evidence: string[], verified }`; `verified` only when the kind came from
   the GitHub account type in CI.
-- `CommitInfo.source: SourceKind` (history index, per commit).
+- `CommitInfo.source: SourceKind` (history index, per commit), and `CommitInfo.agentName?: string`
+  for an `agent` commit. `ReplayRow` carries both, for the per-source results of `backtest`.
 - `ScoreResult.source: Authorship`.
 - Config `sources.{human,bot,agent}`: `green?`, `requireSafe` (default false), `dailyCap?`,
   `trackRecord? { days = 60, minCommits = 10, maxRevertRate = 0.05 }`; `sources.agent.patterns`

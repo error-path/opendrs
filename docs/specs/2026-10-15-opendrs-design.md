@@ -149,7 +149,10 @@ tree, so it cannot be committed by accident (`.opendrs/**` is a blocked path).
   commit, so there is no leakage.
 - `opendrs backtest` reports captured-at-{5,10,50}% gated, ROC-AUC, the base rate, and the
   capture curve. It does this for the default priors and the calibrated model, so their
-  value can be compared.
+  value can be compared. `BacktestMetrics` also holds, all optional: `calibration` (ECE over ten
+  equal-width buckets, Brier score, reliability table), `thresholdSweep` (per score threshold:
+  approve rate, and miss rate over all incident-linked commits) and `bySource` (per source kind, and
+  per agent with at least 100 commits).
 - With the LLM enabled, `llm.semantic` is an additional feature with a prior weight of 0.8. Its
   value is `max(0, logit(p) − logit(0.2))`: the judge adds risk only above a 0.2 baseline and
   never lowers the score, so a manipulated judge cannot turn a red diff green.

@@ -42,9 +42,51 @@ function isOrderedPercentileTable(table: Record<string, number>): boolean {
   return scores.every((score, index) => index === 0 || score >= scores[index - 1]!);
 }
 
+const countSchema = z.number().int().min(0);
+const rateSchema = z.number().min(0).max(1);
+
+/** `BacktestMetrics`. The last three fields are missing from older model files. */
+const metricsSchema = z.looseObject({
+  commits: countSchema,
+  positives: countSchema,
+  baseRate: rateSchema,
+  capturedAt: z.object({ "5": rateSchema, "10": rateSchema, "50": rateSchema }),
+  auc: rateSchema,
+  calibration: z
+    .object({
+      brier: rateSchema,
+      ece: rateSchema,
+      meanScore: rateSchema,
+      reliability: z.array(z.object({ from: rateSchema, to: rateSchema, commits: countSchema, meanScore: rateSchema, observedRate: rateSchema })).max(MAX_MODEL_ENTRIES),
+    })
+    .optional(),
+  thresholdSweep: z
+    .array(z.object({ threshold: rateSchema, approved: countSchema, approveRate: rateSchema, missed: countSchema, missRate: rateSchema.optional() }))
+    .max(MAX_MODEL_ENTRIES)
+    .optional(),
+  bySource: z
+    .array(
+      z.object({
+        source: z.enum(["human", "bot", "agent"]),
+        // Printed to a terminal, so no control or invisible formatting characters.
+        agentName: z.string().regex(/^[^\p{Cc}\p{Cf}]+$/u).optional(),
+        commits: countSchema,
+        positives: countSchema,
+        baseRate: rateSchema,
+        meanScore: rateSchema.optional(),
+        ece: rateSchema.optional(),
+        brier: rateSchema.optional(),
+        auc: rateSchema.optional(),
+      }),
+    )
+    .max(MAX_MODEL_ENTRIES)
+    .optional(),
+});
+
 /**
- * The fields that decide a score are checked strictly. The descriptive ones (`trainedOn`,
- * `metrics`, `calibration`) are only printed, so they are kept as the file has them.
+ * The fields that decide a score are checked strictly. The descriptive ones never reject a model:
+ * `metrics` is dropped when it is malformed, because `backtest` formats its numbers, and `trainedOn`
+ * and `calibration` are kept as the file has them.
  */
 const modelWeightsSchema = z.looseObject({
   version: z.literal(1),
@@ -62,6 +104,7 @@ const modelWeightsSchema = z.looseObject({
     .record(z.string().regex(/^(100|[1-9]?[0-9])$/), z.number().finite().min(0).max(1))
     .refine(isOrderedPercentileTable, { message: "percentile scores are not in order" })
     .optional(),
+  metrics: metricsSchema.optional().catch(undefined),
 });
 
 /**

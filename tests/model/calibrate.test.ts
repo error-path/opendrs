@@ -61,6 +61,14 @@ describe("fitModel", () => {
     expect(model.metrics!.auc).toBeLessThan(0.95);
   });
 
+  it("records calibration, the threshold sweep and the source breakdown of the held-out commits", () => {
+    const { metrics } = fitModel(rows.map((row) => ({ ...row, source: "human" as const })));
+    expect(metrics!.calibration!.reliability.reduce((total, bucket) => total + bucket.commits, 0)).toBe(600);
+    expect(metrics!.calibration!.ece).toBeLessThan(0.1);
+    expect(metrics!.thresholdSweep!.length).toBeGreaterThan(0);
+    expect(metrics!.bySource).toEqual([expect.objectContaining({ source: "human", commits: 600 })]);
+  });
+
   it("keeps prior weights for features absent from history (e.g. llm.semantic)", () => {
     const model = fitModel(rows);
     expect(model.weights["llm.semantic"]).toBe(0.8);

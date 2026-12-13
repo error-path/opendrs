@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { defaultConfig } from "../../src/domain/config.js";
 import { loadModel } from "../../src/engine.js";
 import { DEFAULT_WEIGHTS } from "../../src/model/defaults.js";
+import { fitModel } from "../../src/model/calibrate.js";
 import { MAX_MODEL_COEFFICIENT, parseModelWeights } from "../../src/model/schema.js";
+import { syntheticRows } from "./synthetic.js";
 
 /** A small valid model; each test changes one field of it. */
 const validModel = () => ({
@@ -51,6 +53,27 @@ describe("parseModelWeights", () => {
     const parsed = parseModelWeights(text);
     expect(parsed).toHaveProperty("problem");
     if ("problem" in parsed) expect(parsed.problem).toContain(field);
+  });
+
+  const oldMetrics = { commits: 100, positives: 12, baseRate: 0.12, capturedAt: { "5": 0.1, "10": 0.2, "50": 0.8 }, auc: 0.7 };
+
+  it("keeps metrics written before calibration, the sweep and the source breakdown existed", () => {
+    expect(parseModelObject({ ...validModel(), metrics: oldMetrics })).toEqual({ model: { ...validModel(), metrics: oldMetrics } });
+  });
+
+  it("keeps the metrics calibrate writes today", () => {
+    const { metrics } = fitModel(syntheticRows(400).map((row) => ({ ...row, source: "agent" as const, agentName: "Claude Code" })));
+    expect(parseModelObject({ ...validModel(), metrics })).toEqual({ model: { ...validModel(), metrics } });
+  });
+
+  it.each([
+    ["not an object", "good"],
+    ["missing the AUC", { ...oldMetrics, auc: undefined }],
+    ["holding a calibration that is not numbers", { ...oldMetrics, calibration: { ece: "0", brier: 0, meanScore: 0, reliability: [] } }],
+    ["holding a sweep that is not a list", { ...oldMetrics, thresholdSweep: {} }],
+    ["holding an agent name with a terminal escape", { ...oldMetrics, bySource: [{ source: "agent", agentName: "\u001b[2J", commits: 1, positives: 0, baseRate: 0 }] }],
+  ])("drops metrics %s, and still uses the weights", (_, metrics) => {
+    expect(parseModelObject({ ...validModel(), metrics })).toEqual({ model: validModel() });
   });
 
   it("accepts weights at the bound and rejects them just past it", () => {

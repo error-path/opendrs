@@ -33,6 +33,15 @@ describe("replayHistory", () => {
     expect((await backtest({ repoDir: repo.dir, config })).notes).toContain("2 commits skipped (unreadable)");
   }, 60_000);
 
+  it("carries each commit's source kind and, for an agent, its name", async () => {
+    repo = makeRepo();
+    repo.commit({ "a.ts": "1\n" }, "init");
+    repo.commit({ "a.ts": "2\n" }, "edit");
+    repo.commit({ "a.ts": "3\n" }, "edit again\n\nCo-Authored-By: Claude <noreply@anthropic.com>");
+    const { rows } = await replayHistory({ repoDir: repo.dir, config: horizon(0) });
+    expect(rows.map((row) => [row.source, row.agentName])).toEqual([["agent", "Claude Code"], ["human", undefined]]);
+  });
+
   describe("label horizon", () => {
     const DAY = 86_400;
     // Root at day 0 (no parent, never replayed), then one commit every 30 days up to day 180.

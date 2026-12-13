@@ -5,7 +5,7 @@ import type { OpendrsConfig } from "../domain/config.js";
 import { DEFAULT_WEIGHTS } from "./defaults.js";
 import { fitLogistic, resampleNegatives, timeSplit } from "./fit.js";
 import { featureValues, scoreSignals } from "./logistic.js";
-import { evaluate, percentiles } from "./metrics.js";
+import { calibrationWarning, evaluate, evaluateRows, percentiles } from "./metrics.js";
 import { replayHistory, type ReplayRow } from "./replay.js";
 
 export interface HistoryRunOptions {
@@ -25,20 +25,35 @@ export interface HistoryRunOptions {
   labels?: Map<string, 0 | 1>;
 }
 
-/** Fit weights on the repo's own labelled history (spec §5). `warnings` are the replay's (see ReplayResult). */
+/**
+ * Fits weights on the repository's own labelled history (spec §5).
+ *
+ * @param opts - The repository, its config and the history window.
+ * @returns The model, and the replay's warnings plus one when the held-out scores are poorly calibrated.
+ * @throws {@link OpendrsError} If no training commit has a positive label.
+ */
 export async function calibrate(opts: HistoryRunOptions): Promise<{ model: ModelWeights; warnings: string[] }> {
   const { rows, warnings } = await replayHistory(opts);
-  return { model: fitModel(rows, DEFAULT_WEIGHTS, basename(opts.repoDir)), warnings };
+  const model = fitModel(rows, DEFAULT_WEIGHTS, basename(opts.repoDir));
+  const warning = model.metrics && calibrationWarning(model.metrics, true);
+  return { model, warnings: warning ? [...warnings, warning] : warnings };
 }
 
 const RESAMPLE_RATIO = 5;
 const RESAMPLE_SEED = 1;
 
 /**
- * Choose the penalty and the fit-vs-priors decision on the oldest 80 % (negatives resampled 5:1) and
- * evaluate that fit on the newest 20 % for `metrics`; then refit the chosen penalty on every row for
- * the returned weights, so the newest history is not thrown away. Features the history never varies
- * (e.g. llm.semantic when no LLM scores were collected) keep their prior weight.
+ * Fits a model to labelled commits. Chooses the penalty and the fit-vs-priors decision on the
+ * oldest 80 % (negatives resampled 5:1) and evaluates that fit on the newest 20 % for `metrics`;
+ * then refits the chosen penalty on every row for the returned weights, so the newest history is not
+ * thrown away. Features the history never varies (e.g. llm.semantic when no LLM scores were
+ * collected) keep their prior weight.
+ *
+ * @param rows - The labelled commits.
+ * @param prior - The weights the fit is pulled toward.
+ * @param repo - The repository's name, recorded in `trainedOn`.
+ * @returns The model with its percentiles, training window and held-out metrics.
+ * @throws {@link OpendrsError} If no training commit has a positive label.
  */
 export function fitModel(rows: ReplayRow[], prior: ModelWeights = DEFAULT_WEIGHTS, repo?: string): ModelWeights {
   const { train, test } = timeSplit(rows);
@@ -98,10 +113,7 @@ export function fitModel(rows: ReplayRow[], prior: ModelWeights = DEFAULT_WEIGHT
       from: isoTime(window[0]!.time),
       to: isoTime(window[window.length - 1]!.time),
     },
-    metrics: evaluate(
-      test.map((r) => scoreSignals(r.signals, evaluated).score),
-      test.map((r) => r.label),
-    ),
+    metrics: evaluateRows(test, evaluated),
     ...(choice.priorsAuc !== undefined
       ? { calibration: { chosen: keepPriors ? "priors" : "fitted", validationAuc: { fitted: choice.auc, priors: choice.priorsAuc } } }
       : {}),
