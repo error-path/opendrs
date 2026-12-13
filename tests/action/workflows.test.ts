@@ -66,7 +66,7 @@ describe("workflows that run the Action", () => {
     expect(check.name).toBeUndefined();
   });
 
-  it.each(["ci", "codeql", "opendrs", "pages", "publish", "release-finish", "release-prepare", "release-tag", "scorecard"])("this repo's %s workflow and its jobs have descriptive names", (file) => {
+  it.each(["ci", "codeql", "opendrs", "opendrs-fork", "pages", "publish", "release-finish", "release-prepare", "release-tag", "scorecard"])("this repo's %s workflow and its jobs have descriptive names", (file) => {
     const wf = parse(read(`.github/workflows/${file}.yml`));
     // A set name, not GitHub's default (the bare file name), which says little in the Actions tab.
     expect(wf.name).toMatch(/[A-Z]/);
@@ -173,6 +173,25 @@ describe("the opt-in fork workflow in the docs", () => {
     expect(workflow.concurrency["cancel-in-progress"]).toBe(true);
     expect(workflow.concurrency.group).toContain("github.event.workflow_run.head_branch");
     expect(workflow.concurrency.group).toMatch(/-\$\{\{ github\.event\.workflow_run\.head_sha \}\}$/);
+  });
+
+  it("is what this repository runs on its own fork PRs, with only the names and the release pin filled in", () => {
+    const ownText = read(".github/workflows/opendrs-fork.yml");
+    const pins = [...ownText.matchAll(/error-path\/opendrs@(\S+)/g)].map((match) => match[1]!);
+    expect(pins).toHaveLength(3);
+    expect(new Set(pins).size).toBe(1);
+    expect(pins[0]).toMatch(/^[0-9a-f]{40}$/);
+
+    const ownWorkflow = parse(ownText);
+    expect(ownWorkflow.on.workflow_run.workflows).toEqual([parse(read(".github/workflows/opendrs.yml")).name]);
+    const documentedWorkflow = parse(text.replaceAll("REPLACE_WITH_RELEASE_COMMIT_SHA", pins[0]!));
+    documentedWorkflow.name = ownWorkflow.name;
+    documentedWorkflow.on.workflow_run.workflows = ownWorkflow.on.workflow_run.workflows;
+    // Dependabot bumps the checkout pin here, not in the docs.
+    const checkoutPin = ownWorkflow.jobs.score.steps[0].uses;
+    expect(checkoutPin).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
+    documentedWorkflow.jobs.score.steps[0].uses = checkoutPin;
+    expect(ownWorkflow).toEqual(documentedWorkflow);
   });
 
   it("action.yml declares the mode and result inputs and the result output", () => {
