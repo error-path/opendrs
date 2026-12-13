@@ -307,8 +307,10 @@ export function decide(input: GateInput): PolicyOutcome {
   }
   const worst = sigmoid(input.logit + lifts.reduce((n, l) => n + l.lift, 0));
   const worstTier = tierOf(worst, thresholds);
-  // A deferrable PR is held to its band the way a green one is held to its tier.
-  if (worstTier !== tier || (deferrable && worst >= deferredBelow!)) {
+  // Any unknown that could add risk stops a deferral, even when the worst case stays inside the band.
+  // A green PR goes to a human when an unknown could lift it into the band, so landing one already in
+  // it would let an author pad a PR, or talk the judge into a higher score, to skip that review.
+  if (worstTier !== tier || (deferrable && lifts.length > 0)) {
     const alone = lifts
       .sort((a, b) => b.lift - a.lift)
       .map((l) => `${l.id} → ${sigmoid(input.logit + l.lift).toFixed(2)}`)
@@ -317,7 +319,7 @@ export function decide(input: GateInput): PolicyOutcome {
       lifts.length === 1
         ? `unknown ${lifts[0]!.id} could raise the score to ${worst.toFixed(2)} (${worstTier})`
         : `unknown signals could together raise the score to ${worst.toFixed(2)} (${worstTier}); alone: ${alone}`;
-    fire("human-review", reason, "unknowns");
+    fire("human-review", deferrable ? `${reason}; deferred review needs every weighted signal to be known` : reason, "unknowns");
   }
 
   // 4b. PR state: a draft is work in progress, and a change request is an open objection

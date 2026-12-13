@@ -34,6 +34,9 @@ decisions and Action behaviour are unchanged.
   `auto-approve`, with the reason
   `deferred review: score 0.34 is in the deferred band (0.30–0.45); lands now, reviewed after merge`.
   Sampling, freezes, AI-review, draft and change-request rules keep their decisions.
+- **Unknowns (added 2026-12-13).** Any unknown signal that could raise the score sends a deferrable PR
+  to `human-review`, even when the worst case stays below `deferredBelow`. A green PR with that unknown
+  already goes to a human, so a higher score must not be what lands it.
 - `landingDelayMinutes` = max(`autoApprove.landingDelayMinutes`, the `landingDelayMinutes` of every
   kind in `[floor, kind]` that sets one).
 - Reports: `src/report/markdown.ts` `DECISION_TEXT["deferred-review"] = "deferred review (lands now, reviewed after merge)"`;
