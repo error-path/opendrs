@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { OpendrsConfig } from "./domain/config.js";
-import type { DependencyGraph, DiffInfo, HistoryIndex, LlmProvider, ModelWeights, ScoreResult, ScoringContext, Signal } from "./domain/types.js";
+import type { AiReviewFindings, DependencyGraph, DiffInfo, HistoryIndex, LlmProvider, ModelWeights, ScoreResult, ScoringContext, Signal } from "./domain/types.js";
 import { OpendrsError } from "./domain/types.js";
 import { buildBrief } from "./brief/build.js";
 import { createBlobReader } from "./git/blobs.js";
@@ -11,7 +11,7 @@ import { buildHistoryIndex } from "./git/history.js";
 import { buildDependencyGraph } from "./graph/graph.js";
 import { buildDiffText } from "./llm/prompt.js";
 import { createLlmProvider } from "./llm/provider.js";
-import { DEFAULT_WEIGHTS } from "./model/defaults.js";
+import { DEFAULT_WEIGHTS, withAiReviewWeight } from "./model/defaults.js";
 import { scoreSignals } from "./model/logistic.js";
 import { parseModelWeights } from "./model/schema.js";
 import { decide, type GateInput } from "./policy/gate.js";
@@ -42,6 +42,11 @@ export interface ScoreOptions {
   llm?: LlmProvider | null;
   asOf?: number;
   pr?: GateInput["pr"];
+  /**
+   * What the Action read from the PR's review threads. Used only when the config names an AI
+   * reviewer; absent then (CLI, MCP, fork scoring), the findings are unknown.
+   */
+  aiReviewFindings?: AiReviewFindings;
   /** False when CI could not tie the head commit's author to the PR account. Default true. */
   authorVerified?: boolean;
   /** The GitHub account that opened the PR (CI only); its `type` is "Bot" for a GitHub App. */
@@ -196,6 +201,10 @@ export async function scoreDiff(options: ScoreOptions): Promise<ScoreResult> {
     scoringContext.llm = { error: e instanceof OpendrsError ? e.message : `LLM judge failed: ${(e as Error).message}` };
   }
 
+  const usesAiReviewFindings = config.aiReviewFindings.reviewers.length > 0;
+  if (usesAiReviewFindings) {
+    scoringContext.aiReviewFindings = options.aiReviewFindings ?? { unreadable: "only the GitHub Action's full mode reads review threads" };
+  }
   const pullRequestCommits = options.pullRequestCommits ?? (await prCommits(repoDir, diff.base, diff.head, config.history.maxCommits));
   const patterns = agentPatterns(config);
   scoringContext.source = detectSources(pullRequestCommits, options.account, patterns);
@@ -204,7 +213,8 @@ export async function scoreDiff(options: ScoreOptions): Promise<ScoreResult> {
   const countsLanded = Object.values(config.sources).some((s) => s.dailyCap !== undefined || s.trackRecord !== undefined);
   const baseHistory = options.baseHistory ?? (countsLanded ? await buildHistoryIndex(repoDir, options.base, config) : history);
   const source = classifyPr(pullRequestCommits, options.account, patterns);
-  const { model, kind: modelKind } = options.model ? { model: options.model, kind: options.modelKind ?? ("calibrated" as const) } : await loadModel(repoDir, config);
+  const { model: chosenModel, kind: modelKind } = options.model ? { model: options.model, kind: options.modelKind ?? ("calibrated" as const) } : await loadModel(repoDir, config);
+  const model = usesAiReviewFindings ? withAiReviewWeight(chosenModel) : chosenModel;
   const { score, logit, contributions } = scoreSignals(signals, model);
   const policy = decide({
     score,

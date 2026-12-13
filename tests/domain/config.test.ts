@@ -589,3 +589,17 @@ describe("llm.verify", () => {
     expect(parseConfig({ llm: { verify: { enabled: true, maxTokens: 10 } } }).llm.verify).toEqual({ enabled: true, maxTokens: 10 });
   });
 });
+
+describe("aiReviewFindings", () => {
+  it("names no reviewer by default, so the signal is off", () => {
+    expect(defaultConfig().aiReviewFindings).toEqual({ reviewers: [] });
+  });
+
+  it("accepts app slugs and refuses what can never be one, or a misspelt key that would leave the signal off", () => {
+    const reviewers = ["coderabbitai", "copilot-pull-request-reviewer[bot]"];
+    expect(parseConfig({ aiReviewFindings: { reviewers } }).aiReviewFindings).toEqual({ reviewers });
+    expect(configError({ aiReviewFindings: { reviewers: ["@coderabbitai"] } })).toContain("slug");
+    expect(configError({ aiReviewFindings: { reviewers: [""] } })).toContain("slug");
+    expect(configError({ aiReviewFindings: { reviewer: ["coderabbitai"] } })).toContain("reviewer");
+  });
+});

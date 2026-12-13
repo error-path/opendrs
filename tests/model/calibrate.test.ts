@@ -157,6 +157,19 @@ describe("fitModel: llm.semantic stays raise-only", () => {
     });
     expect(fitModel(rows).weights["llm.risk.logic_bug"]).toBe(0);
   });
+
+  it("clamps a negative fitted ai_review.* weight to 0 too", () => {
+    const rows = Array.from({ length: 300 }, (_, index) => {
+      const label = (index % 5 === 0 ? 1 : 0) as 0 | 1;
+      return {
+        sha: String(index),
+        time: index,
+        label,
+        signals: [{ id: "ai_review.unresolved", value: label ? 0 : 2, status: "observed" as const, summary: "", evidence: [] }],
+      };
+    });
+    expect(fitModel(rows).weights["ai_review.unresolved"]).toBe(0);
+  });
 });
 
 describe("fitModel: signals without a default weight", () => {

@@ -916,3 +916,22 @@ describe("rules (tagged subset of reasons, for the brief's needsHuman)", () => {
     expect(sub.rules!.map((r) => r.rule)).toContain("submodule");
   });
 });
+
+describe("decide: AI review findings", () => {
+  const findings = (value: number): Signal => ({ id: "ai_review.unresolved", value, status: "observed", summary: "findings", evidence: [] });
+  const deferring = { autoApprove: { sampleRate: 0, deferredReview: { enabled: true, below: 0.55 } } };
+  // The unknown can lift 0.28 over green (0.3), but 0.35 stays yellow and inside the deferred band.
+  const unknownCritical = unknown("paths.critical", 0);
+  const model = { ...DEFAULT_WEIGHTS, weights: { "paths.critical": 0.2, "ai_review.unresolved": 0.5 } };
+
+  it("never lets a finding land a PR that would go to a human without it, by lifting it into the deferred band", () => {
+    const without = decide(input({ score: 0.28, signals: [unknownCritical, findings(0)], model, cfg: deferring }));
+    const withFinding = decide(input({ score: 0.35, signals: [unknownCritical, findings(Math.log1p(1))], model, cfg: deferring }));
+    expect(without.decision).toBe("human-review");
+    expect(withFinding.decision).toBe("human-review");
+  });
+
+  it("still defers a PR in the band when no finding is open", () => {
+    expect(decide(input({ score: 0.35, signals: [findings(0)], cfg: deferring })).decision).toBe("deferred-review");
+  });
+});

@@ -31,6 +31,7 @@ Meta's baseline is a logistic regression over about a dozen features, chosen fro
 | LLM risk model (iDiffLlama) | `llm.semantic` | `max(0, logit(p) − logit(0.2))` from an optional prompted LLM judge: it can only raise risk |
 | (RADAR's LLM reviewer) | `llm.risk.*` | 1 when the judge puts any hunk in that risk category (`logic_bug`, `security`, `performance`, `structural`, `complex`); weights are never negative |
 | (not in Meta's list) | `source.agent`, `source.bot` | 1 when an AI coding agent, or a bot account, wrote part of the change; weights are never negative. No default weight, see [Signals with no default weight](#signals-with-no-default-weight) |
+| (not in Meta's list) | `ai_review.unresolved` | off by default, GitHub Action only: `log1p` of the unresolved review threads opened by the AI reviewers you name; the weight is never negative. See [AI review findings](#ai-review-findings) |
 | (not in Meta's list) | `blast.dependents`, `blast.public_surface` | transitive dependents of the changed files (depth 3) from the import graph; exported symbols changed in a file that has dependents |
 | (not in Meta's list) | `history.churn` | `log1p` of commits touching the files in the lookback window |
 
@@ -69,6 +70,15 @@ treats as risk, not as zero. How the blast-radius signals are measured is explai
 The `llm.semantic` and `llm.risk.*` signals come from the optional LLM judge, which can only raise
 a score, never lower it. How it is configured, how it classifies hunks and how it can gate
 auto-approval are on [LLM judge](llm-judge.md).
+
+## AI review findings
+
+`ai_review.unresolved` exists only when `aiReviewFindings.reviewers` names an AI reviewer. It comes
+from GitHub's review threads, not from git, so `opendrs calibrate` and `opendrs backtest` never see
+it. Its weight of 0.5 is set by hand and has not been backtested. A calibrated model without a weight
+for it uses the same 0.5. When the threads cannot be read, the signal is `unknown`, counts as one
+thread and sends the PR to a human. What counts, and who can clear a thread, is under
+[Count an AI reviewer's unresolved findings](github-action.md#count-an-ai-reviewers-unresolved-findings).
 
 The signals are combined by a logistic model whose weights `opendrs calibrate` fits to your
 repository's history; see [Calibration and backtesting](calibration.md) and the

@@ -360,6 +360,30 @@ export class GitHubClient {
     return this.paginate<PullCommit>(`${this.repoPath}/pulls/${pr}/commits`);
   }
 
+  /**
+   * Reads one page of 100 review threads: who opened and who resolved each. Never asks for a comment's text.
+   *
+   * @param pullNumber - The pull request number.
+   * @param cursor - The previous page's `endCursor`, or null for the first page.
+   * @returns The reply as GitHub returns it, unchecked: the caller validates it.
+   */
+  readReviewThreadsPage(pullNumber: number, cursor: string | null): Promise<unknown> {
+    return this.graphql<unknown>(
+      `query($owner: String!, $name: String!, $number: Int!, $after: String) {
+        repository(owner: $owner, name: $name) {
+          pullRequest(number: $number) {
+            reviewThreads(first: 100, after: $after) {
+              totalCount
+              pageInfo { hasNextPage endCursor }
+              nodes { isResolved resolvedBy { login } comments(first: 1) { nodes { author { __typename login } } } }
+            }
+          }
+        }
+      }`,
+      { owner: this.opts.owner, name: this.opts.repo, number: pullNumber, after: cursor },
+    );
+  }
+
   listReviews(pr: number) {
     return this.paginate<Review>(`${this.repoPath}/pulls/${pr}/reviews`);
   }

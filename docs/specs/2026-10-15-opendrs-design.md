@@ -115,6 +115,7 @@ detail). The model, not the provider, assigns weights.
 | `tests.deleted` | — (our addition) | 1 (`observed`) if a test file is deleted or renamed out of the `tests` globs, or deleted test lines exceed added ones by 10 or more; evidence names the files. **Policy rule**, not just a feature |
 | `source.agent`, `source.bot` | — (our addition) | 1 if an AI agent, or a bot account, wrote part of the change, read from `ScoringContext.source` (`DetectedSources`), which the engine fills from the PR's commits and account and the replay from the commit alone; `unknown` without commits. No default weight; a calibrated weight is never negative |
 | `llm.semantic` | LLM DRS | `max(0, logit(p) − logit(0.2))` from the optional LLM judge, so it can only raise risk; absent when disabled |
+| `ai_review.unresolved` | — (our addition) | `log1p(#unresolved review threads opened by the bots in aiReviewFindings.reviewers)`, from `ScoringContext.aiReviewFindings`, which the Action reads; its weight is never negative. Absent when no reviewer is named. When unreadable: `unknown`, value `log1p(1)`, and the gate sends the PR to a human |
 
 When a feature cannot be computed (for example, an unsupported language for the import
 graph), the signal is emitted with `status: "unknown"` and `value` = the configured neutral

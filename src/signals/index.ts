@@ -1,4 +1,5 @@
 import type { SignalProvider } from "../domain/types.js";
+import { aiReviewSignals } from "./ai-review.js";
 import { blastSignals } from "./blast.js";
 import { complexitySignals } from "./complexity.js";
 import { diffusionSignals } from "./diffusion.js";
@@ -24,4 +25,5 @@ export const SIGNAL_PROVIDERS: SignalProvider[] = [
   testsSignals,
   sourceSignals,
   llmSignals,
+  aiReviewSignals,
 ];

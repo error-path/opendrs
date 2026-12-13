@@ -47,6 +47,8 @@ describe("parseModelWeights", () => {
     ["an unknown signal id in priors", JSON.stringify({ ...validModel(), priors: { "size.made_up": 1 } }), "priors"],
     ["a negative llm.* weight", JSON.stringify({ ...validModel(), weights: { "llm.risk.security": -3 } }), "weights"],
     ["a negative source.* weight", JSON.stringify({ ...validModel(), weights: { "source.agent": -0.1 } }), "weights"],
+    ["a negative ai_review.* weight", JSON.stringify({ ...validModel(), weights: { "ai_review.unresolved": -0.1 } }), "weights"],
+    ["a prior for an ai_review.* signal", JSON.stringify({ ...validModel(), priors: { "ai_review.unresolved": -5 } }), "priors"],
     ["a percentile score above 1", JSON.stringify({ ...validModel(), percentiles: { "50": 0.1, "90": 1.5 } }), "percentiles"],
     ["a percentile key that is not a number", JSON.stringify({ ...validModel(), percentiles: { median: 0.1 } }), "percentiles"],
     ["percentile scores out of order", JSON.stringify({ ...validModel(), percentiles: { "50": 0.9, "90": 0.1 } }), "percentiles"],
@@ -79,6 +81,11 @@ describe("parseModelWeights", () => {
 
   it("accepts the signals that have no default weight, as calibrate writes them", () => {
     expect(parseModelObject({ ...validModel(), weights: { "paths.config": -0.2, "source.agent": 0.4, "source.bot": 0 } })).toHaveProperty("model");
+  });
+
+  it("accepts a weight for the opt-in ai_review.unresolved signal, which the default weights leave out", () => {
+    expect(parseModelObject({ ...validModel(), weights: { "ai_review.unresolved": 0.2 } })).toHaveProperty("model");
+    expect(DEFAULT_WEIGHTS.weights).not.toHaveProperty(["ai_review.unresolved"]);
   });
 
   it("accepts weights at the bound and rejects them just past it", () => {

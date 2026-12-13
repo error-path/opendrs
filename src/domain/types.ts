@@ -256,6 +256,12 @@ export interface Verification {
   source: "verifier" | "memory" | "unverified";
 }
 
+/**
+ * Review threads the AI reviewers named in `aiReviewFindings.reviewers` opened, or why they could
+ * not be counted. `unconfirmedThreads` are resolved, but not by a person other than the PR's author.
+ */
+export type AiReviewFindings = { openThreads: number; unconfirmedThreads: number } | { unreadable: string };
+
 export interface ScoringContext {
   repoDir: string;
   diff: DiffInfo;
@@ -267,6 +273,8 @@ export interface ScoringContext {
   llm?: { judgement?: LlmJudgement; error?: string };
   /** Who wrote the change, from its own commits and (in CI) the opening account. Absent: not detected. */
   source?: DetectedSources;
+  /** Set by the engine only when the config names an AI reviewer; absent in calibrate and backtest. */
+  aiReviewFindings?: AiReviewFindings;
   /** Point-in-time cutoff (unix seconds) used by backtests; undefined = now. */
   asOf?: number;
   /**

@@ -13,6 +13,7 @@ export const SLOW_TEST_FILES = [
   "tests/action/run-comment-rescore.test.ts",
   "tests/action/run-approval.test.ts",
   "tests/action/run-dismiss-landing.test.ts",
+  "tests/action/run-ai-review.test.ts",
   "tests/signals/size.test.ts",
   "tests/architecture/contracts.test.ts",
   "tests/model/calibrate.test.ts",

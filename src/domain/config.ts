@@ -448,6 +448,12 @@ export const configSchema = z.object({
       isModelDefault: llm.model === undefined,
     }))
     .prefault({}),
+  /** AI reviewers whose unresolved review threads raise the score (docs/github-action.md). Empty: off, and no API call. */
+  aiReviewFindings: z
+    .strictObject({
+      reviewers: z.array(z.string().regex(/^[a-z0-9-]+(\[bot\])?$/i, 'must be a GitHub App slug, such as "coderabbitai"')).default([]),
+    })
+    .prefault({}),
   history: z
     .object({
       lookbackDays: z.number().int().positive().default(365),
