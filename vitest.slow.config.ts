@@ -45,6 +45,8 @@ export const SLOW_TEST_FILES = [
   "tests/cli/init-mcp.test.ts",
   "tests/explain.test.ts",
   "tests/action/fork-score.test.ts",
+  // Fast alone, but it scores a real repo four times and timed out under load in the default suite (#150).
+  "tests/brief/verify-gate.test.ts",
 ];
 
 // Default vitest runs up to `cpus - 1` workers at once. Each forked file here spawns its own real
