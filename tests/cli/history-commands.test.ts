@@ -60,6 +60,19 @@ describe("opendrs calibrate", () => {
     expect(JSON.parse(readFileSync(join(repo.dir, ".opendrs/model.json"), "utf8"))).toEqual(MODEL);
   });
 
+  it("says the model was refitted only when the fitted weights were kept", async () => {
+    const calibrateOutput = async (chosen: "fitted" | "priors") => {
+      vi.mocked(calibrate).mockResolvedValue({ model: { ...MODEL, calibration: { chosen, validationAuc: { fitted: 0.6, priors: 0.7 } } }, warnings: [] });
+      const cliOutput = testIo(repo.dir);
+      expect(await runCli(["calibrate"], cliOutput.io)).toBe(0);
+      return cliOutput.stdout();
+    };
+    expect(await calibrateOutput("fitted")).toContain("the saved model is refitted on all");
+    const keptPriors = await calibrateOutput("priors");
+    expect(keptPriors).toContain("Held-out newest 20 % (the default priors, which were not fitted):");
+    expect(keptPriors).not.toContain("refitted");
+  });
+
   it.each(["../../escaped.json", "/tmp/escaped.json", "models/../../escaped.json"])("refuses a model path that leaves the repository (%s)", async (modelPath) => {
     writeFileSync(join(repo.dir, ".opendrs.yml"), `model: ${modelPath}\n`);
     const cliOutput = testIo(repo.dir);

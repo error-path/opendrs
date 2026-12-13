@@ -163,8 +163,9 @@ ${HISTORY_OPTIONS}`,
     }
     const heldOutMetrics = model.metrics;
     if (heldOutMetrics) {
+      const evaluatedModel = c?.chosen === "priors" ? "the default priors, which were not fitted" : "fit on the oldest 80 %; the saved model is refitted on all";
       io.out(
-        `Held-out newest 20 % (fit on the oldest 80 %; the saved model is refitted on all):  captured@5%  ${pct(heldOutMetrics.capturedAt["5"])}   @10%  ${pct(heldOutMetrics.capturedAt["10"])}   @50%  ${pct(heldOutMetrics.capturedAt["50"])}   AUC ${heldOutMetrics.auc.toFixed(2)}`,
+        `Held-out newest 20 % (${evaluatedModel}):  captured@5%  ${pct(heldOutMetrics.capturedAt["5"])}   @10%  ${pct(heldOutMetrics.capturedAt["10"])}   @50%  ${pct(heldOutMetrics.capturedAt["50"])}   AUC ${heldOutMetrics.auc.toFixed(2)}`,
       );
       for (const line of renderCalibration("held-out newest 20 %", heldOutMetrics)) io.out(line);
       io.out("");
