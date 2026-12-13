@@ -7,6 +7,30 @@ All notable changes to opendrs. Versions follow [Semantic Versioning](https://se
 ### Added
 
 - Select Lunomi with `llm.provider: lunomi` and `LUNOMI_API_KEY`.
+- `calibrate` and `backtest` report how well scores match observed rates (ECE, Brier score and a
+  reliability table), also by source (human, bot, agent) and per agent from 100 commits. They warn
+  when ECE is above 0.1 (#161, #159).
+- `backtest` prints a score threshold sweep: the approve rate and the miss rate over all
+  incident-linked commits for each threshold, also in `--json` (#162).
+- `paths.config` signal for CI, infrastructure, deployment, feature-flag and app config files, with
+  an overridable `paths.config` list. It has no default weight; `calibrate` can fit one (#164).
+- `source.agent` and `source.bot` signals. They have no default weight, and a calibrated weight is
+  never negative (#159).
+- Opt-in `aiReviewFindings.reviewers`: unresolved review threads from the AI reviewers you name raise
+  the score. Off by default, can only raise the score, and its weight is not backtested. When the
+  threads cannot be read, the PR goes to a human (#160).
+
+### Changed
+
+- The list of unknown signals only names signals the model weighs.
+- A model file calibrated with this version can name signals that older versions do not know. They
+  ignore such a file and use the default weights, so update the Action before you commit a new
+  `.opendrs/model.json`.
+
+### Fixed
+
+- `calibrate` no longer says the saved model was refitted when it kept the default weights (#172).
+- Malformed `metrics` in a model file are ignored instead of crashing `backtest`.
 
 ## 0.8.0 - 2026-12-04
 
