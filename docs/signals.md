@@ -21,6 +21,7 @@ Meta's baseline is a logistic regression over about a dozen features, chosen fro
 | Log of distinct authors of the changed files | `diffusion.authors` | `log1p` of distinct authors in the files' history |
 | Previous SEV in the file | `history.incident`, `history.prior_fixes` | a recorded incident or revert touched the exact file (or an explicit `incidents.jsonl` `paths` prefix); `log1p` of fix and revert commits in the lookback window |
 | High-criticality service | `paths.critical` | changed file matches `paths.critical` globs |
+| (not in Meta's list) | `paths.config` | 1 when a changed file matches `paths.config` globs (CI, infrastructure, Kubernetes and Helm, feature flags, app config); ignored files do not count. No default weight, see [Signals with no default weight](#signals-with-no-default-weight) |
 | Total logical complexity | `complexity.touched` | `log1p` of branch keywords in the touched files (language-agnostic heuristic) |
 | Language indicators | `lang.*` | one indicator per language family present |
 | Author created the file | `expertise.owner_ratio` | share of changed files the author created or mostly wrote |
@@ -29,8 +30,32 @@ Meta's baseline is a logistic regression over about a dozen features, chosen fro
 | (not in Meta's list) | `tests.deleted` | 1 when a test file is deleted (or renamed out of `paths.tests`), or 10 or more test lines more are deleted than added. Also a policy rule: such a PR always goes to a human |
 | LLM risk model (iDiffLlama) | `llm.semantic` | `max(0, logit(p) − logit(0.2))` from an optional prompted LLM judge: it can only raise risk |
 | (RADAR's LLM reviewer) | `llm.risk.*` | 1 when the judge puts any hunk in that risk category (`logic_bug`, `security`, `performance`, `structural`, `complex`); weights are never negative |
+| (not in Meta's list) | `source.agent`, `source.bot` | 1 when an AI coding agent, or a bot account, wrote part of the change; weights are never negative. No default weight, see [Signals with no default weight](#signals-with-no-default-weight) |
 | (not in Meta's list) | `blast.dependents`, `blast.public_surface` | transitive dependents of the changed files (depth 3) from the import graph; exported symbols changed in a file that has dependents |
 | (not in Meta's list) | `history.churn` | `log1p` of commits touching the files in the lookback window |
+
+## Signals with no default weight
+
+`paths.config`, `source.agent` and `source.bot` are computed for every change but have no weight in
+the default model, so they do not change the score until `opendrs calibrate` fits weights for them
+to your history. No experiment supports a default weight yet; see the
+[experiment log](experiments.md#config-path-and-authorship-signals).
+
+**`paths.config`** reads the globs under `paths.config` in [`.opendrs.yml`](configuration.md). The
+YAML, JSON, TOML and INI files it matches are also in the `config` language family, and
+`lang.config` lowers the score in the default model.
+
+**`source.*`** uses the same rules as the [authorship policy](policy.md): agent trailers and lines in
+commit messages, commit author names and emails, your `sources.agent.patterns`, and, in the Action,
+the account that opened the PR. The bot signal ignores message text, so adding an agent trailer to a
+bot's commit does not clear it. `calibrate` and `backtest` classify each past commit from that
+commit's own author and message only.
+
+Commit text is under the PR author's control. `calibrate` therefore never fits a `source.*` weight
+below 0, and a model file with a negative one is refused, so adding a trailer cannot lower a score.
+Removing one can: if calibration gave `source.agent` a positive weight, an agent's PR with its
+trailers stripped scores as if a person wrote it. Only the account that opened the PR
+is out of the author's control, and only the Action knows it.
 
 ## Import-graph languages
 

@@ -2,7 +2,7 @@ import { basename } from "node:path";
 import type { ModelWeights, Signal } from "../domain/types.js";
 import { OpendrsError } from "../domain/types.js";
 import type { OpendrsConfig } from "../domain/config.js";
-import { DEFAULT_WEIGHTS } from "./defaults.js";
+import { DEFAULT_WEIGHTS, isRaiseOnlySignal } from "./defaults.js";
 import { fitLogistic, resampleNegatives, timeSplit } from "./fit.js";
 import { featureValues, scoreSignals } from "./logistic.js";
 import { calibrationWarning, evaluate, evaluateRows, percentiles } from "./metrics.js";
@@ -91,8 +91,7 @@ export function fitModel(rows: ReplayRow[], prior: ModelWeights = DEFAULT_WEIGHT
     return {
       version: 1,
       intercept: fit.intercept - correction,
-      // The LLM may only add risk (spec §8), so no llm.* weight can ever turn negative.
-      weights: Object.fromEntries(ids.map((id, j) => [id, id.startsWith("llm.") ? Math.max(0, fit.weights[j]!) : fit.weights[j]!])),
+      weights: toModelWeights(ids, fit.weights),
       ...(prior.priors ? { priors: prior.priors } : {}),
     };
   };
@@ -120,6 +119,18 @@ export function fitModel(rows: ReplayRow[], prior: ModelWeights = DEFAULT_WEIGHT
   };
 }
 
+/**
+ * Names the fitted weights and floors the raise-only ones at 0, so neither the LLM judge nor
+ * commit authorship can ever lower a score.
+ *
+ * @param ids - The signal ids, in the order they were fitted.
+ * @param fittedWeights - One weight per id.
+ * @returns The weights by signal id.
+ */
+function toModelWeights(ids: string[], fittedWeights: number[]): Record<string, number> {
+  return Object.fromEntries(ids.map((id, index) => [id, isRaiseOnlySignal(id) ? Math.max(0, fittedWeights[index]!) : fittedWeights[index]!]));
+}
+
 const L2_CANDIDATES = [10, 1, 0.1, 0.01];
 
 /**
@@ -140,7 +151,7 @@ function chooseL2(
   let best = { l2: L2_CANDIDATES[0]!, auc: -Infinity };
   for (const l2 of L2_CANDIDATES) {
     const { fit } = fitOn(inner, l2);
-    const model: ModelWeights = { version: 1, intercept: fit.intercept, weights: Object.fromEntries(ids.map((id, j) => [id, fit.weights[j]!])), priors: prior.priors };
+    const model: ModelWeights = { version: 1, intercept: fit.intercept, weights: toModelWeights(ids, fit.weights), priors: prior.priors };
     const { auc } = evaluate(validation.map((r) => scoreSignals(r.signals, model).score), labels);
     if (auc > best.auc + 0.005) best = { l2, auc };
   }

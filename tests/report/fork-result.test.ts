@@ -53,6 +53,10 @@ describe("parseForkResult", () => {
     expect(parseWith((result) => (result.score = 1))).not.toThrow();
   });
 
+  it.each(["paths.config", "source.agent", "source.bot"])("accepts %s, which only a calibrated model weighs", (id) => {
+    expect(parseWith((result) => (result.signals = [{ id, value: 1, contribution: 0.4 }]))).not.toThrow();
+  });
+
   it("throws a usage OpendrsError", () => {
     expect(() => parseForkResult("{")).toThrow(OpendrsError);
   });

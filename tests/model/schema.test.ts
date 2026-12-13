@@ -46,6 +46,7 @@ describe("parseModelWeights", () => {
     ["a prior past the bound", JSON.stringify({ ...validModel(), priors: { "blast.dependents": 21 } }), "priors"],
     ["an unknown signal id in priors", JSON.stringify({ ...validModel(), priors: { "size.made_up": 1 } }), "priors"],
     ["a negative llm.* weight", JSON.stringify({ ...validModel(), weights: { "llm.risk.security": -3 } }), "weights"],
+    ["a negative source.* weight", JSON.stringify({ ...validModel(), weights: { "source.agent": -0.1 } }), "weights"],
     ["a percentile score above 1", JSON.stringify({ ...validModel(), percentiles: { "50": 0.1, "90": 1.5 } }), "percentiles"],
     ["a percentile key that is not a number", JSON.stringify({ ...validModel(), percentiles: { median: 0.1 } }), "percentiles"],
     ["percentile scores out of order", JSON.stringify({ ...validModel(), percentiles: { "50": 0.9, "90": 0.1 } }), "percentiles"],
@@ -74,6 +75,10 @@ describe("parseModelWeights", () => {
     ["holding an agent name with a terminal escape", { ...oldMetrics, bySource: [{ source: "agent", agentName: "\u001b[2J", commits: 1, positives: 0, baseRate: 0 }] }],
   ])("drops metrics %s, and still uses the weights", (_, metrics) => {
     expect(parseModelObject({ ...validModel(), metrics })).toEqual({ model: validModel() });
+  });
+
+  it("accepts the signals that have no default weight, as calibrate writes them", () => {
+    expect(parseModelObject({ ...validModel(), weights: { "paths.config": -0.2, "source.agent": 0.4, "source.bot": 0 } })).toHaveProperty("model");
   });
 
   it("accepts weights at the bound and rejects them just past it", () => {

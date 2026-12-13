@@ -5,6 +5,7 @@ import { loadDiff } from "../git/diff.js";
 import { git } from "../git/exec.js";
 import { buildHistoryIndex } from "../git/history.js";
 import { buildDependencyGraph } from "../graph/graph.js";
+import { agentPatterns, detectCommitSources } from "../policy/source.js";
 import type { HistoryRunOptions } from "./calibrate.js";
 import { labelCommits, loadIncidents } from "./label.js";
 
@@ -94,6 +95,7 @@ export async function replayHistory(opts: HistoryRunOptions): Promise<ReplayResu
     labels = new Map(labelled.map((l) => [l.sha, l.label]));
   }
 
+  const patterns = agentPatterns(config);
   const rows = await mapLimit(
     commits,
     CONCURRENCY,
@@ -101,6 +103,7 @@ export async function replayHistory(opts: HistoryRunOptions): Promise<ReplayResu
       try {
         const diff = await loadDiff(repoDir, commit.parents[0]!, commit.sha, config, { resolved: true });
         const ctx = makeContext(repoDir, diff, config, history, graph, commit.time);
+        ctx.source = detectCommitSources(commit, patterns);
         return {
           sha: commit.sha,
           time: commit.time,

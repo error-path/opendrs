@@ -193,6 +193,50 @@ paths:
     - "**/payment*/**"
     - "**/billing/**"
     - "**/security/**"
+  # Config and infrastructure files, for the paths.config signal. It has no weight until
+  # "opendrs calibrate" fits one. Matched ignoring case. A list you set replaces this default.
+  config:
+    # CI pipelines.
+    - ".github/workflows/*.y*ml"
+    - "**/.gitlab-ci.y*ml"
+    - ".circleci/*.y*ml"
+    - "**/azure-pipelines*.y*ml"
+    - ".buildkite/*.y*ml"
+    - "**/bitbucket-pipelines.yml"
+    - "**/.travis.yml"
+    - "**/.drone.yml"
+    - "**/cloudbuild.y*ml"
+    - "**/Jenkinsfile"
+    # Infrastructure as code and containers.
+    - "**/*.tf"
+    - "**/*.tf.json"
+    - "**/*.tfvars"
+    - "**/*.tfvars.json"
+    - "**/terragrunt.hcl"
+    - "**/*.bicep"
+    - "**/Pulumi*.y*ml"
+    - "**/serverless.y*ml"
+    - "**/cloudformation/**/*.{json,y*ml}"
+    - "**/ansible/**/*.y*ml"
+    - "**/Dockerfile"
+    - "**/docker-compose*.y*ml"
+    - "**/compose.y*ml"
+    # Kubernetes and Helm.
+    - "**/{k8s,kubernetes,helm,charts}/**/*.y*ml"
+    - "**/Chart.yaml"
+    - "**/kustomization.y*ml"
+    - "**/helmfile.y*ml"
+    # Feature flags: data files only, not the code that reads them.
+    - "**/{feature-flags,feature_flags,featureflags}/**/*.{json,toml,y*ml}"
+    - "**/{feature-flags,feature_flags,featureflags}.{json,toml,y*ml}"
+    # Application config: data files directly in a config folder, and well-known names.
+    - "**/config/*.{ini,json,properties,toml,y*ml}"
+    - "**/application.{properties,y*ml}"
+    - "**/application-*.{properties,y*ml}"
+    - "**/appsettings.json"
+    - "**/appsettings.*.json"
+    - "**/.env"
+    - "**/.env.{development,production,staging}"
   # Excluded from size and churn (lockfiles, generated and vendored code); never auto-approved.
   # Unlike block and critical, a list you set for ignore or tests replaces the default.
   ignore:

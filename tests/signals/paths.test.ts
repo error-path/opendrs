@@ -80,6 +80,65 @@ describe("paths signals", () => {
     expect(byId(signals, "paths.blocked").evidence.map((e) => e.file)).toEqual(["infra/a.yml", ".github/ci.yml"]);
   });
 
+  it.each([
+    ".github/workflows/ci.yml",
+    "services/api/.gitlab-ci.yml",
+    ".circleci/config.yml",
+    "Jenkinsfile",
+    "infra/main.tf",
+    "infra/prod.tfvars",
+    "live/eu/terragrunt.hcl",
+    "infra/storage.bicep",
+    "deploy/k8s/api/deployment.yaml",
+    "charts/api/templates/service.yaml",
+    "charts/api/values-prod.yaml",
+    "Dockerfile",
+    "docker-compose.prod.yml",
+    "config/featureFlags.json",
+    "ops/feature-flags/checkout.yaml",
+    "config/database.yml",
+    "src/main/resources/application-prod.yml",
+    "src/Api/appsettings.Production.json",
+    ".env.production",
+  ])("flags %s as config or infrastructure by default", async (path) => {
+    expect(byId(await pathsSignals(ctxFor([changed(path)])), "paths.config")).toMatchObject({ value: 1, status: "observed", evidence: [{ file: path }] });
+  });
+
+  it.each([
+    "src/app.ts",
+    "src/config/loader.ts",
+    "src/feature-flags/client.ts",
+    "config/README.md",
+    "charts/api/README.md",
+    ".github/workflows/README.md",
+    ".github/CODEOWNERS",
+    "docs/configuration.md",
+    "config/locales/en.yml",
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json",
+    "yarn.lock",
+    "charts/api/Chart.lock",
+    ".terraform.lock.hcl",
+    "flake.lock",
+    ".env.example",
+    "data/users.json",
+  ])("does not flag %s as config or infrastructure", async (path) => {
+    expect(byId(await pathsSignals(ctxFor([changed(path)])), "paths.config")).toMatchObject({ value: 0, evidence: [] });
+  });
+
+  it("replaces the default config globs with the configured ones, and can be turned off", async () => {
+    const files = [changed("infra/main.tf"), changed("rollout/plan.txt")];
+    const replaced = byId(await pathsSignals(ctxFor(files, parseConfig({ paths: { config: ["rollout/**"] } }))), "paths.config");
+    expect(replaced.evidence).toEqual([{ file: "rollout/plan.txt", detail: 'matches config glob "rollout/**"' }]);
+    expect(byId(await pathsSignals(ctxFor(files, parseConfig({ paths: { config: [] } }))), "paths.config").value).toBe(0);
+  });
+
+  it("does not count an ignored file as config: a vendored manifest configures nothing here", async () => {
+    const signals = await pathsSignals(ctxFor([changed("vendor/lib/k8s/app.yaml", { ignored: true })]));
+    expect(byId(signals, "paths.config").value).toBe(0);
+  });
+
   it("drops a default block glob only through paths.unblock", async () => {
     const config = parseConfig({ paths: { unblock: [".github/**"] } });
     expect(byId(await pathsSignals(ctxFor([changed(".github/ci.yml")], config)), "paths.blocked").value).toBe(0);

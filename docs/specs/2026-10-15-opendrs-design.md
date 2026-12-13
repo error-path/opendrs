@@ -110,13 +110,15 @@ detail). The model, not the provider, assigns weights.
 | `blast.public_surface` | — | 1 if exported or public symbols are changed in a file that has dependents |
 | `paths.critical` | high-criticality service | 1 if any changed file matches `critical` globs (ignoring case) |
 | `paths.blocked` | — | 1 if a file matches `block` globs (ignoring case). **Policy hard-block**, not just a feature |
+| `paths.config` | — (our addition) | 1 if any changed, non-ignored file matches `paths.config` globs (ignoring case). No default weight |
 | `tests.missing` | test plan (proxy) | 1 if non-test source changed and no test lines were added; otherwise `max(0, 1 − addedTestLines / (0.3 · sourceLines))`, so a token test edit barely helps. Deleted test lines never count |
 | `tests.deleted` | — (our addition) | 1 (`observed`) if a test file is deleted or renamed out of the `tests` globs, or deleted test lines exceed added ones by 10 or more; evidence names the files. **Policy rule**, not just a feature |
+| `source.agent`, `source.bot` | — (our addition) | 1 if an AI agent, or a bot account, wrote part of the change, read from `ScoringContext.source` (`DetectedSources`), which the engine fills from the PR's commits and account and the replay from the commit alone; `unknown` without commits. No default weight; a calibrated weight is never negative |
 | `llm.semantic` | LLM DRS | `max(0, logit(p) − logit(0.2))` from the optional LLM judge, so it can only raise risk; absent when disabled |
 
 When a feature cannot be computed (for example, an unsupported language for the import
 graph), the signal is emitted with `status: "unknown"` and `value` = the configured neutral
-prior. The report lists it under "Unknowns".
+prior. The report lists it under "Unknowns" when the model has a weight for it.
 
 The blast radius uses regex-based import extractors for TS/JS, Python, Go, Java/Kotlin,
 Rust and Ruby, with path resolution (relative paths, tsconfig `baseUrl`/`paths`, Python

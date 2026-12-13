@@ -82,6 +82,20 @@ export interface Authorship {
   floor?: SourceKind;
 }
 
+/** Whether one kind of automated source wrote part of a change. */
+export interface DetectedSource {
+  /** Undefined when the change's commits were not available to tell. */
+  isPresent: boolean | undefined;
+  /** What gave it away; text the PR author controls. */
+  evidence: string[];
+}
+
+/** What the `source.*` signals read. Both can be present: a bot's commit may carry an agent trailer. */
+export interface DetectedSources {
+  agent: DetectedSource;
+  bot: DetectedSource;
+}
+
 /** One commit as seen by the history index. */
 export interface CommitInfo {
   sha: string;
@@ -251,6 +265,8 @@ export interface ScoringContext {
   graph?: DependencyGraph;
   /** Result of the optional LLM judge, run once by the engine before signals. */
   llm?: { judgement?: LlmJudgement; error?: string };
+  /** Who wrote the change, from its own commits and (in CI) the opening account. Absent: not detected. */
+  source?: DetectedSources;
   /** Point-in-time cutoff (unix seconds) used by backtests; undefined = now. */
   asOf?: number;
   /**
@@ -419,7 +435,7 @@ export interface ScoreResult {
   tier: Tier;
   signals: Signal[];
   contributions: Contribution[]; // sorted by |contribution| desc
-  unknowns: string[]; // ids of signals with status "unknown"
+  unknowns: string[]; // ids of signals with status "unknown" that the model weighs
   policy: PolicyOutcome;
   llm?: LlmJudgement;
   source: Authorship;

@@ -15,7 +15,7 @@ import { DEFAULT_WEIGHTS } from "./model/defaults.js";
 import { scoreSignals } from "./model/logistic.js";
 import { parseModelWeights } from "./model/schema.js";
 import { decide, type GateInput } from "./policy/gate.js";
-import { agentPatterns, classifyPr } from "./policy/source.js";
+import { agentPatterns, classifyPr, detectSources } from "./policy/source.js";
 import { SIGNAL_PROVIDERS } from "./signals/index.js";
 import { VERSION } from "./version.js";
 
@@ -146,6 +146,13 @@ export function makeContext(
   };
 }
 
+/**
+ * Scores the change between two commits and decides what the policy allows.
+ *
+ * @param options - The repository, the refs, the config and what the caller already has.
+ * @returns The score, its signals and contributions, the policy decision and, when asked for, the brief.
+ * @throws {@link OpendrsError} If git cannot read the commits.
+ */
 export async function scoreDiff(options: ScoreOptions): Promise<ScoreResult> {
   const { repoDir, config } = options;
   // A supplied diff is copied, so setting the title and description below leaves the caller's object as it was.
@@ -189,12 +196,14 @@ export async function scoreDiff(options: ScoreOptions): Promise<ScoreResult> {
     scoringContext.llm = { error: e instanceof OpendrsError ? e.message : `LLM judge failed: ${(e as Error).message}` };
   }
 
-  const signals = await computeSignals(scoringContext);
   const pullRequestCommits = options.pullRequestCommits ?? (await prCommits(repoDir, diff.base, diff.head, config.history.maxCommits));
+  const patterns = agentPatterns(config);
+  scoringContext.source = detectSources(pullRequestCommits, options.account, patterns);
+  const signals = await computeSignals(scoringContext);
   // Landed commits include everything on the base branch, not only what is below the merge-base.
   const countsLanded = Object.values(config.sources).some((s) => s.dailyCap !== undefined || s.trackRecord !== undefined);
   const baseHistory = options.baseHistory ?? (countsLanded ? await buildHistoryIndex(repoDir, options.base, config) : history);
-  const source = classifyPr(pullRequestCommits, options.account, agentPatterns(config));
+  const source = classifyPr(pullRequestCommits, options.account, patterns);
   const { model, kind: modelKind } = options.model ? { model: options.model, kind: options.modelKind ?? ("calibrated" as const) } : await loadModel(repoDir, config);
   const { score, logit, contributions } = scoreSignals(signals, model);
   const policy = decide({
@@ -220,7 +229,8 @@ export async function scoreDiff(options: ScoreOptions): Promise<ScoreResult> {
     tier: policy.tier,
     signals,
     contributions,
-    unknowns: signals.filter((s) => s.status === "unknown").map((s) => s.id),
+    // Reports say an unknown counts as risk, which only holds for a signal the model weighs.
+    unknowns: signals.filter((signal) => signal.status === "unknown" && signal.id in model.weights).map((signal) => signal.id),
     policy,
     llm: scoringContext.llm?.judgement,
     source,

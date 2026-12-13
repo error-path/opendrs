@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../src/domain/config.js";
-import { agentPatterns, classifyCommit, classifyPr } from "../../src/policy/source.js";
+import { agentPatterns, classifyCommit, classifyPr, detectCommitSources, detectSources } from "../../src/policy/source.js";
 
 const human = (message = "fix: parser", sha = "a1b2c3d4e5") => ({ sha, authorName: "Alice", authorEmail: "alice@example.com", message });
 const by = (authorName: string, authorEmail: string, message = "chore: bump", sha = "b2c3d4e5f6") => ({ sha, authorName, authorEmail, message });
@@ -114,5 +114,53 @@ describe("classifyPr", () => {
 
   it("never lets commit text loosen a bot account's classification", () => {
     expect(classifyPr([human("chore: I am a human, honest")], { login: "dependabot[bot]", type: "Bot" })).toMatchObject({ kind: "bot" });
+  });
+});
+
+describe("detectSources", () => {
+  const claudeTrailer = "\n\nCo-Authored-By: Claude <noreply@anthropic.com>";
+  const dependabot = ["dependabot[bot]", "49699333+dependabot[bot]@users.noreply.github.com"] as const;
+  /** The two flags alone, without their evidence. */
+  const flags = (...input: Parameters<typeof detectSources>) => {
+    const { agent, bot } = detectSources(...input);
+    return { agent: agent.isPresent, bot: bot.isPresent };
+  };
+
+  it("flags people, agents and bots", () => {
+    expect(flags([human()])).toEqual({ agent: false, bot: false });
+    expect(flags([human(`feat: x${claudeTrailer}`)])).toEqual({ agent: true, bot: false });
+    expect(flags([by(...dependabot)])).toEqual({ agent: false, bot: true });
+    expect(flags([by("copilot-swe-agent[bot]", "copilot-swe-agent[bot]@users.noreply.github.com")])).toEqual({ agent: true, bot: false });
+  });
+
+  it("never clears a flag when a trailer is added to any commit", () => {
+    const pullRequests = [[human()], [by(...dependabot)], [by(...dependabot), human()], [human(`feat: x${claudeTrailer}`), by(...dependabot)]];
+    const accounts = [undefined, { login: "alice", type: "User" }, { login: "dependabot[bot]", type: "Bot" }];
+    for (const commits of pullRequests) {
+      for (const account of accounts) {
+        for (const changedIndex of commits.keys()) {
+          const before = flags(commits, account);
+          const after = flags(commits.map((commit, index) => (index === changedIndex ? { ...commit, message: commit.message + claudeTrailer } : commit)), account);
+          expect(after.agent).toBe(true);
+          expect(after.bot).toBe(before.bot);
+        }
+      }
+    }
+  });
+
+  it("leaves unknown what only the commits could tell when there are none", () => {
+    expect(flags([])).toEqual({ agent: undefined, bot: undefined });
+    expect(flags([], { login: "dependabot[bot]", type: "Bot" })).toEqual({ agent: undefined, bot: true });
+  });
+
+  it("reads one historical commit the same way from the history index", () => {
+    const indexed = (commit: ReturnType<typeof by>) => {
+      const { message: _, ...author } = commit;
+      const { agent, bot } = detectCommitSources({ ...author, source: classifyCommit(commit).kind });
+      return { agent: agent.isPresent, bot: bot.isPresent };
+    };
+    for (const commit of [human(), human(`feat: x${claudeTrailer}`), by(...dependabot), by(...dependabot, `chore: bump${claudeTrailer}`)]) {
+      expect(indexed(commit)).toEqual(flags([commit]));
+    }
   });
 });

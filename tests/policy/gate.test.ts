@@ -664,6 +664,12 @@ describe("decide: rule 4 (unknowns and LLM failure)", () => {
     expect(out.decision).toBe("human-review");
   });
 
+  it("counts an unknown source at its worst case once a calibrated model weighs it", () => {
+    const model: ModelWeights = { ...DEFAULT_WEIGHTS, weights: { ...DEFAULT_WEIGHTS.weights, "source.agent": 3 } };
+    expect(decide(input({ signals: [unknown("source.agent", 0)] })).decision).toBe("auto-approve");
+    expect(decide(input({ model, signals: [unknown("source.agent", 0)] })).reasons[0]).toContain("unknown source.agent could raise the score");
+  });
+
   it("ignores unknowns with zero weight and treats unknowns without a known range as risk", () => {
     expect(decide(input({ signals: [unknown("lang.js", 0)] })).decision).toBe("auto-approve");
     const model: ModelWeights = { ...DEFAULT_WEIGHTS, weights: { ...DEFAULT_WEIGHTS.weights, "custom.feature": 0.1 } };

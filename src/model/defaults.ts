@@ -30,6 +30,8 @@ import type { ModelWeights } from "../domain/types.js";
  *   they get 0.6 (a bit under paths.critical); performance, structural and complex say "look
  *   closer" rather than "this is wrong" and get 0.3. All positive: like llm.semantic, the judge can
  *   only add risk. Calibration floors every llm.* weight at 0 for the same reason.
+ * - UNWEIGHTED_SIGNAL_IDS have no prior weight, i.e. 0: no experiment supports one yet
+ *   (docs/experiments.md, "Config-path and authorship signals").
  * - intercept -2.85 puts an empty diff at ≈ 0.05.
  */
 export const DEFAULT_WEIGHTS: ModelWeights = {
@@ -72,3 +74,19 @@ export const DEFAULT_WEIGHTS: ModelWeights = {
     "tests.missing": 0.5,
   },
 };
+
+/**
+ * Signals that are computed but have no default weight, so only a calibrated model can weigh them.
+ * The `lang.*` code families are the same, and are listed in `LANGUAGE_FAMILIES`.
+ */
+export const UNWEIGHTED_SIGNAL_IDS: readonly string[] = ["paths.config", "source.agent", "source.bot"];
+
+/**
+ * Checks whether a signal may only ever raise the score, so its weight must not be negative. The
+ * LLM judge can be talked round (spec §8), and the `source.*` signals are read from commit text:
+ * with a negative weight, adding an agent trailer would lower the score.
+ *
+ * @param id - The signal's id.
+ * @returns True for `llm.*` and `source.*`.
+ */
+export const isRaiseOnlySignal = (id: string): boolean => id.startsWith("llm.") || id.startsWith("source.");

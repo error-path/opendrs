@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ModelWeights } from "../domain/types.js";
 import { describeSchemaIssues } from "../domain/untrusted.js";
 import { LANGUAGE_FAMILIES } from "../signals/language.js";
-import { DEFAULT_WEIGHTS } from "./defaults.js";
+import { DEFAULT_WEIGHTS, UNWEIGHTED_SIGNAL_IDS, isRaiseOnlySignal } from "./defaults.js";
 
 // A calibrated model file (`config.model`) decides every score, so it is checked strictly before
 // it is used: a file with the right `version` but wrong weights could make every pull request
@@ -23,8 +23,8 @@ export const MAX_MODEL_PRIOR = 20;
 /** The most entries `weights` or `priors` may have: every signal id that exists, with room to spare. */
 const MAX_MODEL_ENTRIES = 200;
 
-/** The signal ids a model may weigh: the default model's, plus one `lang.*` id per language family. */
-const MODEL_SIGNAL_IDS: ReadonlySet<string> = new Set([...Object.keys(DEFAULT_WEIGHTS.weights), ...LANGUAGE_FAMILIES.map((family) => `lang.${family}`)]);
+/** The signal ids a model may weigh: the default model's, those with no default weight, plus one `lang.*` id per language family. */
+const MODEL_SIGNAL_IDS: ReadonlySet<string> = new Set([...Object.keys(DEFAULT_WEIGHTS.weights), ...UNWEIGHTED_SIGNAL_IDS, ...LANGUAGE_FAMILIES.map((family) => `lang.${family}`)]);
 
 const coefficientSchema = z.number().finite().min(-MAX_MODEL_COEFFICIENT).max(MAX_MODEL_COEFFICIENT);
 const signalIdSchema = z.string().refine((id) => MODEL_SIGNAL_IDS.has(id), { message: "unknown signal id" });
@@ -94,8 +94,8 @@ const modelWeightsSchema = z.looseObject({
   weights: z
     .record(signalIdSchema, coefficientSchema)
     .refine((weights) => Object.keys(weights).length <= MAX_MODEL_ENTRIES, { message: "too many weights" })
-    // The LLM judge can only add risk; calibrate floors these weights at 0 for the same reason.
-    .refine((weights) => Object.entries(weights).every(([id, weight]) => !id.startsWith("llm.") || weight >= 0), { message: "an llm.* weight is negative" }),
+    // The LLM judge and commit authorship can only add risk; calibrate floors these weights at 0 for the same reason.
+    .refine((weights) => Object.entries(weights).every(([id, weight]) => !isRaiseOnlySignal(id) || weight >= 0), { message: "an llm.* or source.* weight is negative" }),
   priors: z
     .record(signalIdSchema, z.number().finite().min(-MAX_MODEL_PRIOR).max(MAX_MODEL_PRIOR))
     .refine((priors) => Object.keys(priors).length <= MAX_MODEL_ENTRIES, { message: "too many priors" })

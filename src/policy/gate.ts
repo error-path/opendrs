@@ -65,7 +65,7 @@ const PLAUSIBLE_RANGE: Record<string, [number, number]> = {
 };
 
 const rangeOf = (id: string): [number, number] | undefined =>
-  PLAUSIBLE_RANGE[id] ?? (id.startsWith("lang.") || id.startsWith("llm.risk.") ? [0, 1] : undefined);
+  PLAUSIBLE_RANGE[id] ?? (id.startsWith("lang.") || id.startsWith("llm.risk.") || id.startsWith("source.") ? [0, 1] : undefined);
 
 interface Thresholds {
   green: number;

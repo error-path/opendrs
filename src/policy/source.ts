@@ -1,5 +1,5 @@
 import type { OpendrsConfig } from "../domain/config.js";
-import type { Authorship, SourceKind } from "../domain/types.js";
+import type { Authorship, CommitInfo, DetectedSources, SourceKind } from "../domain/types.js";
 
 /**
  * Who wrote a commit or a PR: a person, a bot account, or an AI coding agent. Everything here is
@@ -127,4 +127,39 @@ export function classifyPr(commits: Array<CommitLike & { sha: string }>, account
     return { kind: "bot", name: bot.name, evidence: cite("bot").slice(0, MAX_EVIDENCE), verified: false, floor: "human" };
   }
   return { kind: "human", name: "human", evidence: [], verified: false, floor: "human" };
+}
+
+/**
+ * Detects the agent and bot sources of a PR separately, for the `source.*` signals.
+ *
+ * `classifyPr` names one kind, and an agent trailer on a bot's commit turns "bot" into "agent". As
+ * signals that would let a trailer remove the bot's risk, so the bot is looked for with the message
+ * text left out: adding a trailer can only add the agent.
+ *
+ * @param commits - The PR's own commits; empty when they are not available.
+ * @param account - The GitHub account that opened the PR (CI only).
+ * @param patterns - Extra agent patterns, from {@link agentPatterns}.
+ * @returns Each source, with `isPresent` undefined when only the missing commits could tell.
+ */
+export function detectSources(commits: Array<CommitLike & { sha: string }>, account?: { login: string; type?: string }, patterns: RegExp[] = []): DetectedSources {
+  const fromEverything = classifyPr(commits, account, patterns);
+  const fromAuthors = classifyPr(commits.map((commit) => ({ ...commit, message: "" })), account, patterns);
+  const notFound = { isPresent: commits.length > 0 ? false : undefined, evidence: [] };
+  return {
+    agent: fromEverything.kind === "agent" ? { isPresent: true, evidence: fromEverything.evidence } : notFound,
+    bot: fromAuthors.kind === "bot" ? { isPresent: true, evidence: fromAuthors.evidence } : notFound,
+  };
+}
+
+/**
+ * Detects the sources of one commit from the history index, for calibrate and backtest. It reads
+ * that commit's own author and its already classified `source`, nothing later or around it.
+ *
+ * @param commit - The commit, as the history index holds it (without its message).
+ * @param patterns - Extra agent patterns, from {@link agentPatterns}.
+ * @returns The sources {@link detectSources} gives for a PR of this one commit.
+ */
+export function detectCommitSources(commit: Pick<CommitInfo, "sha" | "authorName" | "authorEmail" | "source">, patterns: RegExp[] = []): DetectedSources {
+  const { agent, bot } = detectSources([{ ...commit, message: "" }], undefined, patterns);
+  return { agent: commit.source === "agent" ? { isPresent: true, evidence: agent.evidence } : agent, bot };
 }
