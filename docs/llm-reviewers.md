@@ -119,6 +119,28 @@ jobs:
 
 As in the action's own `examples/pr-review-comprehensive.yml`.
 
+### Run a paid review only above a risk threshold
+
+A deep LLM review costs money and time on every push. To skip it on low-risk pull requests, run
+opendrs first and put a condition on the review step. In the example workflow above, change only
+this step:
+
+{% raw %}
+```yaml
+      - uses: anthropics/claude-code-action@v1
+        if: steps.opendrs.outputs.tier != 'green'
+```
+{% endraw %}
+
+The review then runs when the tier is yellow or red, and also when opendrs set no tier, so a missing
+score never skips it. To use your own threshold, compare the score instead, for example
+`if: steps.opendrs.outputs.score >= 0.5`; a missing score counts as 0 there and skips the review. The
+same condition works on the step of any other reviewer that runs as an Action.
+
+Do not list this job in [`autoApprove.requireAiReview`](github-action.md#pairing-with-an-ai-reviewer).
+When the review step is skipped the job still succeeds, so opendrs could count a review that never
+ran.
+
 ## Cursor Bugbot
 
 Bugbot reads connected PR comments, top-level and inline, so opendrs's comment reaches it as is.
