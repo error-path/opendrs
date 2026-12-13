@@ -31711,6 +31711,7 @@ var LLM_VENDORS = {
   minimax: { baseUrl: "https://api.minimax.io/v1", keyEnv: "MINIMAX_API_KEY", defaultModel: "MiniMax-M3.1-Flash" },
   siliconflow: { baseUrl: "https://api.siliconflow.com/v1", keyEnv: "SILICONFLOW_API_KEY", defaultModel: "zai-org/GLM-5.1" },
   novita: { baseUrl: "https://api.novita.ai/openai/v1", keyEnv: "NOVITA_API_KEY", defaultModel: "deepseek/deepseek-v4.1-flash" },
+  lunomi: { baseUrl: "https://api.lunomi.io/v1", keyEnv: "LUNOMI_API_KEY", defaultModel: "qwen4-35b-a3b-uncensored-nothink" },
   baseten: { baseUrl: "https://inference.baseten.co/v1", keyEnv: "BASETEN_API_KEY", defaultModel: "zai-org/GLM-5.3" },
   vercel: { baseUrl: "https://ai-gateway.vercel.sh/v1", keyEnv: "AI_GATEWAY_API_KEY" },
   litellm: { baseUrl: "http://localhost:4000", keyEnv: "LITELLM_API_KEY" },
