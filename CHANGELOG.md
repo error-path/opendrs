@@ -2,7 +2,7 @@
 
 All notable changes to opendrs. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.8.1 - 2026-12-13
 
 ### Added
 
