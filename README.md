@@ -3,7 +3,7 @@
 **A calibrated 0-1 risk score for every pull request, so AI-reviewed, low-blast-radius PRs can be
 auto-approved into the merge queue while risky ones still wait for a human.**
 
-[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-opendrs%20PR%20Risk%20Score%20and%20Blast%20Radius-2ea44f?logo=github)](https://github.com/marketplace/actions/opendrs-diff-risk-score)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-opendrs%20PR%20Risk%20Score%20and%20Blast%20Radius-2ea44f?logo=github)](https://github.com/marketplace/actions/opendrs-pr-risk-score-and-blast-radius)
 [![CI](https://github.com/error-path/opendrs/actions/workflows/ci.yml/badge.svg)](https://github.com/error-path/opendrs/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/error-path/opendrs/badge)](https://scorecard.dev/viewer/?uri=github.com/error-path/opendrs)
@@ -28,7 +28,7 @@ open-source implementation that runs in any git repository, with no service to h
 
 | Use it as | Command | Details |
 |---|---|---|
-| GitHub Action | `uses: error-path/opendrs@v0` ([Marketplace](https://github.com/marketplace/actions/opendrs-diff-risk-score)) | Comments, labels and, optionally, approves and merges. [GitHub Action reference](docs/github-action.md) |
+| GitHub Action | `uses: error-path/opendrs@v0` ([Marketplace](https://github.com/marketplace/actions/opendrs-pr-risk-score-and-blast-radius)) | Comments, labels and, optionally, approves and merges. [GitHub Action reference](docs/github-action.md) |
 | CLI | `npx @error-path/opendrs score` | [CLI, MCP server, Claude Code plugin and agent skill](docs/cli-and-mcp.md) |
 | MCP server (any agent) | `npx -y @error-path/opendrs mcp` | Tools: `score_diff`, `review_brief`, `self_check_items`, `explain_file_risk`, `list_hotspots`, `suggest_reviewers` |
 | Claude Code plugin (skill plus MCP server) | `/plugin marketplace add error-path/opendrs`, then `/plugin install opendrs@opendrs` | |
