@@ -1,6 +1,6 @@
 ---
-title: "Calibration and backtesting"
-description: "Measure how well a PR risk score ranks your own past commits with opendrs backtest, fit the weights to your repository with opendrs calibrate, and pick an auto-approval threshold from the capture rates."
+title: "Calibrate a PR risk score on your git history"
+description: "Backtest a PR risk score on your own past commits with opendrs backtest, fit its weights with opendrs calibrate, and pick an auto-approval threshold."
 ---
 
 # Calibration and backtesting

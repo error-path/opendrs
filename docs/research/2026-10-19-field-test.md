@@ -1,6 +1,6 @@
 ---
 title: "Field test: opendrs 0.4.0 on six new repositories"
-description: "opendrs 0.4.0 run against about 8 merged PRs each on psf/black, cli/cli, actix/actix-web, vitejs/vite, fastlane/fastlane and vapor/vapor: captain-fact quality, score saturation, language coverage gaps, module-boundary fit and performance, with a ranked fix list."
+description: "opendrs 0.4.0 on about eight merged PRs each in black, cli, actix-web, vite, fastlane and vapor: fact quality, score saturation, language gaps and a ranked fix list."
 date: 2026-10-19
 ---
 

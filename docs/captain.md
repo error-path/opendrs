@@ -1,6 +1,6 @@
 ---
-title: "The captain brief: what the final human reviewer needs"
-description: "How opendrs's captain brief works: the priority line (careful, standard, quick), the one named reviewer, the up-to-five architecture and history facts per fact id, the captain labels and Action output, the captain config block, and what each detector measures."
+title: "Captain brief: what the final human PR reviewer needs"
+description: "The captain brief gives the last human reviewer of a pull request a priority, one named reviewer and up to five architecture and history facts the AI rounds missed."
 ---
 
 # The captain brief

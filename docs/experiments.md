@@ -1,6 +1,6 @@
 ---
-title: "Experiments: what we tried and what did not work"
-description: "The opendrs experiment log: every benchmark and model experiment with its question, setup, real numbers and verdict, including the negative results, so nobody repeats a dead end."
+title: "opendrs experiment log: what worked and what did not"
+description: "Every opendrs benchmark and model experiment with its question, setup, numbers and verdict, negative results included, so nobody repeats a dead end."
 ---
 
 # Experiments

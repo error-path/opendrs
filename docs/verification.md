@@ -1,6 +1,6 @@
 ---
 title: "Verification pass: a second reader for the brief"
-description: "How opendrs's optional llm.verify pass works: one batched LLM call that keeps, drops or downgrades each captain fact, review-first hunk and check in the review brief, tags items new or pre-existing, never touches the gate or the captain priority, fails open, and remembers dismissals in .opendrs/facts.jsonl via opendrs feedback --fact."
+description: "The optional opendrs verification pass: one batched LLM call that keeps, drops or downgrades each fact in the review brief, never touches the gate, and fails open."
 ---
 
 # Verification pass: a second reader for the brief

@@ -1,6 +1,6 @@
 ---
-title: "Known limitations"
-description: "What opendrs cannot see or measure: unfit default weights, noisy incident labels, a regex-based import graph, line-counting test signals, a prompted LLM judge, name-matched required checks and a GitHub-only Action."
+title: "Known limitations of the opendrs PR risk score"
+description: "Where the opendrs PR risk score is weaker than it looks: default weights, noisy incident labels, a regex import graph, test signals, the LLM judge and the Action."
 ---
 
 # Known limitations

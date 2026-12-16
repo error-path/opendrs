@@ -1,5 +1,5 @@
 ---
-title: "Benchmark results on public repositories"
+title: "PR risk score benchmark on 27 open-source repositories"
 description: "How the opendrs PR risk score ranks later-fixed commits on 27 open-source repositories, with default priors and after calibration, and how to reproduce a row."
 ---
 
@@ -123,3 +123,7 @@ Runs took 1 to 16 minutes per repository on a 4-core Linux machine.
 ## ApacheJIT
 
 On the public ApacheJIT benchmark, calibrated opendrs is compared with a logistic regression on the classic JIT metrics and with the published DRS-OSS numbers, pooled and per project, with and without the structured LLM judge. Those tables, and the caveats on what the split and labels let you read from them, are in [Calibration and backtesting: Results on ApacheJIT](calibration.md#results-on-apachejit).
+
+## What the numbers say about risk
+
+[What predicts a risky pull request](research/2026-11-20-what-predicts-risky-prs.md) reads these runs and ApacheJIT together: which signals ranked later-fixed commits, which added nothing, and where the labels mislead.
