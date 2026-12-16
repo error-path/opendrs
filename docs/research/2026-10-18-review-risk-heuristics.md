@@ -1,6 +1,6 @@
 ---
 title: "How AI code reviewers judge pull request risk"
-description: "How Claude Code, Superpowers, PR-Agent and other AI code reviewers judge pull request risk, the heuristics they share, and ten ranked changes for opendrs."
+description: "How Claude Code, PR-Agent and other AI code reviewers judge pull request risk, the heuristics they share, and ten ranked changes for opendrs."
 date: 2026-10-18
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: "Is AI code review of AI-written PRs just self-review?"
-description: "Why an AI review of an AI-written pull request is not independent review, how it becomes a rubber stamp, and what adds a check the author cannot influence."
+description: "Why an AI review of an AI-written PR is not independent review, how it becomes a rubber stamp, and what adds a check the author cannot sway."
 ---
 
 # Is AI reviewing AI just the author reviewing their own PR?

@@ -1,6 +1,6 @@
 ---
 title: "CLI and MCP server for pull request risk scores"
-description: "Every opendrs command and flag, the MCP server coding agents call to score a change before opening a PR, the Claude Code plugin and the agent skill."
+description: "Every opendrs command and flag, the MCP server coding agents call to score a change before a PR, and the Claude Code plugin."
 ---
 
 # CLI, MCP server, Claude Code plugin and agent skill

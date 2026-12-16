@@ -1,6 +1,6 @@
 ---
 title: "PR blast radius: what it is and how to measure it"
-description: "PR blast radius is how much can break if a change is wrong: how many files depend on it and which public symbols changed. How opendrs measures and scores it."
+description: "PR blast radius is how much can break if a change is wrong: how many files depend on it and which public symbols changed. How to measure it."
 ---
 
 # What is the blast radius of a pull request?

@@ -1,6 +1,6 @@
 ---
 title: "Known limitations of the opendrs PR risk score"
-description: "Where the opendrs PR risk score is weaker than it looks: default weights, noisy incident labels, a regex import graph, test signals, the LLM judge and the Action."
+description: "Where the opendrs PR risk score is weaker than it looks: default weights, noisy labels, a regex import graph, test signals and the LLM judge."
 ---
 
 # Known limitations

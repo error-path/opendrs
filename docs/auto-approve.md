@@ -1,6 +1,6 @@
 ---
 title: "Auto-approve low-risk pull requests safely"
-description: "Auto-approve and auto-merge low-risk, AI-reviewed pull requests with a 0-1 risk score while risky ones wait for a human. Step-by-step GitHub Actions setup."
+description: "Auto-approve and auto-merge low-risk, AI-reviewed pull requests with a 0-1 risk score while risky ones wait for a human. GitHub Actions setup."
 ---
 
 # Auto-approve low-risk pull requests

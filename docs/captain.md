@@ -1,6 +1,6 @@
 ---
 title: "Captain brief: what the final human PR reviewer needs"
-description: "The captain brief gives the last human reviewer of a pull request a priority, one named reviewer and up to five architecture and history facts the AI rounds missed."
+description: "What the last human reviewer of a pull request needs: a priority, one named reviewer and up to five facts the AI review rounds missed."
 ---
 
 # The captain brief

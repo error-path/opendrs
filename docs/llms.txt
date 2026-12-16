@@ -44,4 +44,5 @@ All of the pages below except the experiment log and research notes, in one file
 ## Optional
 
 - [Agent skill](https://raw.githubusercontent.com/error-path/opendrs/main/plugin/skills/opendrs/SKILL.md): instructions for coding agents to score a change before opening a PR
+- [What predicts a risky pull request](https://error-path.github.io/opendrs/research/2026-11-20-what-predicts-risky-prs.html): which git signals ranked later-fixed commits on 27 public repositories and ApacheJIT, which added nothing, and where the labels mislead
 - [Changelog](https://raw.githubusercontent.com/error-path/opendrs/main/CHANGELOG.md)

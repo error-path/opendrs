@@ -1,6 +1,6 @@
 ---
 title: "PR risk score benchmark on 27 open-source repositories"
-description: "How the opendrs PR risk score ranks later-fixed commits on 27 open-source repositories, with default priors and after calibration, and how to reproduce a row."
+description: "How the opendrs PR risk score ranks later-fixed commits on 27 open-source repositories, before and after calibration, and how to reproduce it."
 ---
 
 # Benchmark results on public repositories

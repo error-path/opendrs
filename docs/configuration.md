@@ -1,6 +1,6 @@
 ---
 title: "opendrs configuration reference (.opendrs.yml)"
-description: "Every key in .opendrs.yml with its default: risk thresholds, auto-approval, blocked and critical paths, the LLM judge, freeze windows and per-source policy."
+description: "Every key in .opendrs.yml with its default: risk thresholds, auto-approval, blocked and critical paths, the LLM judge and freezes."
 ---
 
 # Configuration reference (.opendrs.yml)

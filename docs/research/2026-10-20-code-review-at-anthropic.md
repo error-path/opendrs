@@ -1,6 +1,6 @@
 ---
-title: "Anthropic's Claude Code review practice, mapped to opendrs"
-description: "A checked summary of how the Claude Code team does code review (claude.dev, October 2026), each practice mapped to opendrs, with opportunities and open questions."
+title: "How the Claude Code team reviews code, for opendrs"
+description: "A checked summary of how the Claude Code team does code review (October 2026), with each practice mapped to opendrs and open questions."
 date: 2026-10-20
 ---
 

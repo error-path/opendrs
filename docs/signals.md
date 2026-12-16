@@ -1,6 +1,6 @@
 ---
 title: "PR risk score signals: what opendrs measures"
-description: "Every signal in the opendrs PR risk score, mapped to Meta's Diff Risk Score: size, diffusion, file history, critical paths, author expertise, tests and blast radius."
+description: "Every signal in the opendrs PR risk score, mapped to Meta's Diff Risk Score: size, diffusion, file history, author expertise, tests and more."
 ---
 
 # Risk signals: what opendrs measures

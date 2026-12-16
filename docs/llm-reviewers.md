@@ -1,6 +1,6 @@
 ---
-title: "Feed a PR risk brief to Claude Code, CodeRabbit or Copilot"
-description: "Recipes for putting the opendrs review brief in front of Claude Code, claude-code-action, Cursor Bugbot, CodeRabbit, GitHub Copilot and Codex."
+title: "Feed a PR risk brief to Claude Code or CodeRabbit"
+description: "Recipes for putting the opendrs review brief in front of Claude Code, Cursor Bugbot, CodeRabbit, GitHub Copilot and Codex."
 ---
 
 # Feeding the review brief to an LLM reviewer

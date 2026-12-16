@@ -1,6 +1,6 @@
 ---
-title: "GitHub Actions or bot approval not counting as a required review"
-description: "PR still says Review required after a GitHub Actions or bot approval? Fix the greyed-out Allow GitHub Actions to create and approve pull requests setting, self-approval, code owners, stale approvals and Dependabot tokens."
+title: "Bot approval not counting as a required review?"
+description: "PR still says Review required after a GitHub Actions or bot approval? Fix the greyed-out approval setting, self-approval, code owners and more."
 ---
 
 # Why a bot approval does not count as a required review

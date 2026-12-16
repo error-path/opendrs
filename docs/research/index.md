@@ -1,6 +1,6 @@
 ---
 title: "Research notes"
-description: "Dated research notes behind opendrs: field tests on real repositories, how AI code reviewers judge pull request risk, and what published code-review practice means for the tool."
+description: "Dated research notes behind opendrs: field tests on real repositories, how AI reviewers judge pull request risk, and what review practice says."
 ---
 
 # Research notes

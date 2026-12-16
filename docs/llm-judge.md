@@ -1,6 +1,6 @@
 ---
 title: "LLM judge: an optional semantic risk signal for PRs"
-description: "The optional opendrs LLM judge: an incident probability that can only raise the PR risk score, hunk risk categories, and setup for Anthropic, OpenAI, Gemini or Ollama."
+description: "The optional LLM judge adds an incident probability that can only raise the PR risk score. Setup for Anthropic, OpenAI, Gemini or Ollama."
 ---
 
 # LLM judge (optional)

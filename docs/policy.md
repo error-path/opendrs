@@ -1,6 +1,6 @@
 ---
 title: "Policy and safety rails: how opendrs decides"
-description: "The ordered rules opendrs uses to auto-approve, defer or send a pull request to a human, how it picks reviewers, and the safety rails that stop a wrong approval."
+description: "The ordered rules opendrs uses to auto-approve, defer or send a PR to a human, and the safety rails that stop a wrong approval."
 ---
 
 # Policy and safety rails: how opendrs decides

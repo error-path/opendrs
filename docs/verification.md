@@ -1,6 +1,6 @@
 ---
 title: "Verification pass: a second reader for the brief"
-description: "The optional opendrs verification pass: one batched LLM call that keeps, drops or downgrades each fact in the review brief, never touches the gate, and fails open."
+description: "The optional verification pass: one batched LLM call that keeps, drops or downgrades each fact in the review brief and never touches the gate."
 ---
 
 # Verification pass: a second reader for the brief
