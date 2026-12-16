@@ -1,6 +1,6 @@
 ---
-title: "Auto-approve alternatives for low-risk pull requests"
-description: "Tools that auto-approve or auto-merge low-risk pull requests compared: auto-approve Actions, Mergify, Greptile, CodeRabbit, cubic, Cursor, Dash0 AutoMerge, Gitar, PR-Agent, opendrs, and when each fits."
+title: "Auto-approve alternatives: 10 tools that approve low-risk PRs"
+description: "Compare 10 auto-approve alternatives for low-risk pull requests: the auto-approve Action, Mergify, Greptile, CodeRabbit, cubic, Cursor, Dash0 AutoMerge, Gitar, PR-Agent and opendrs, rule-based or risk-scoring, and when each fits."
 ---
 
 # Auto-approve alternatives for low-risk pull requests

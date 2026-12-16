@@ -1,6 +1,6 @@
 ---
-title: "GitHub Action: score, label and auto-approve pull requests"
-description: "Set up the opendrs GitHub Action: comment a 0-1 risk score on every pull request, label it green, yellow or red, and auto-approve low-risk PRs into auto-merge or the merge queue. Inputs, outputs, permissions and branch rules."
+title: "opendrs GitHub Action: risk-score, label and auto-approve PRs"
+description: "Add a GitHub Action that comments a 0-1 risk score on every pull request, labels it green, yellow or red, and auto-approves low-risk PRs into auto-merge or the merge queue. Workflow YAML, inputs, outputs and permissions."
 ---
 
 # The opendrs GitHub Action

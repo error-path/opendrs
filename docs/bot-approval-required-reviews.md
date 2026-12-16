@@ -1,6 +1,6 @@
 ---
-title: "Why a bot or GitHub Actions approval does not count as a required review"
-description: "Why an approval from GitHub Actions, a GitHub App or a coding agent does not satisfy a required review or let auto-merge go ahead: the repository setting, self-approval, code owners, last-push approval, stale approvals, Dependabot's read-only token, and what to do about each."
+title: "GitHub Actions or bot approval not counting as a required review"
+description: "PR still says Review required after a GitHub Actions or bot approval? Fix the greyed-out Allow GitHub Actions to create and approve pull requests setting, self-approval, code owners, stale approvals and Dependabot tokens."
 ---
 
 # Why a bot approval does not count as a required review

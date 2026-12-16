@@ -1,6 +1,6 @@
 ---
-title: "Reduce the code review bottleneck for AI-generated pull requests"
-description: "Ways to cut the human review queue when AI writes and reviews most pull requests: smaller PRs, AI reviewers, rule-based auto-merge, risk-based auto-approval, CODEOWNERS and merge queues, and when each fits."
+title: "Fix the PR review bottleneck for AI-generated pull requests"
+description: "When coding agents open more pull requests than people can review, the review queue becomes the bottleneck. Compare the fixes: smaller PRs, AI reviewers, auto-merge rules, risk-based auto-approval, CODEOWNERS and merge queues."
 ---
 
 # Reduce the code review bottleneck for AI-generated pull requests
