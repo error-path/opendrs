@@ -1,6 +1,6 @@
 ---
 title: "Where the dev loop's time goes"
-description: "A measured audit of check/test/eval wall time across one working session on opendrs: the git-spawn test fixture, full-suite skill evals, and the npm run check inner loop, with the fix and the numbers for each."
+description: "Where check, test and eval time went in one working session on opendrs: the git-spawn test fixture, skill evals and npm run check, with fixes."
 date: 2026-10-22
 ---
 

@@ -1,6 +1,6 @@
 ---
-title: "What Anthropic's code-review write-up means for opendrs"
-description: "Research note on 'How the Claude Code team does code review' (claude.dev, 2026-10-15): a checked summary, a practice-by-practice map against opendrs's docs and code, opportunities with cost/risk/measurement, three strategic bundles, what the article implies for the chosen verification pass, open questions, and a verification log."
+title: "How the Claude Code team reviews code, for opendrs"
+description: "A checked summary of how the Claude Code team does code review (October 2026), with each practice mapped to opendrs and open questions."
 date: 2026-10-20
 ---
 

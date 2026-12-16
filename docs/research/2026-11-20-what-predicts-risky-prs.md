@@ -1,6 +1,6 @@
 ---
-title: "What predicts a risky pull request: lessons from backtesting on 27 repositories"
-description: "What the opendrs benchmarks on 27 public repositories and the ApacheJIT dataset say about predicting which changes later need a fix: what ranked risk, what added nothing, and where the labels mislead."
+title: "What predicts a risky pull request: lessons from 27 repos"
+description: "What benchmarks on 27 repositories and ApacheJIT say about which changes later need a fix: what ranked risk, what added nothing."
 date: 2026-11-20
 ---
 

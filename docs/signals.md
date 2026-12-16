@@ -1,6 +1,6 @@
 ---
-title: "Risk signals: what opendrs measures"
-description: "Every signal in the opendrs PR risk score, a just-in-time defect prediction model for pull requests, mapped to the features of Meta's Diff Risk Score: size, diffusion, file history, critical paths, complexity, author expertise, tests, blast radius and the optional LLM judge, with how each one is computed from git."
+title: "PR risk score signals: what opendrs measures"
+description: "Every signal in the opendrs PR risk score, mapped to Meta's Diff Risk Score: size, diffusion, file history, author expertise, tests and more."
 ---
 
 # Risk signals: what opendrs measures
@@ -82,4 +82,5 @@ thread and sends the PR to a human. What counts, and who can clear a thread, is 
 
 The signals are combined by a logistic model whose weights `opendrs calibrate` fits to your
 repository's history; see [Calibration and backtesting](calibration.md) and the
-[README](https://github.com/error-path/opendrs).
+[README](https://github.com/error-path/opendrs). Which of these signals actually ranked risky changes on 27 public repositories
+is in [What predicts a risky pull request](research/2026-11-20-what-predicts-risky-prs.md).

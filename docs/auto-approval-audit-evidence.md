@@ -1,6 +1,6 @@
 ---
-title: "What auto-approval leaves for auditors"
-description: "The record opendrs leaves on each pull request it scores or approves (comment, approval review with a marker, labels, job summary, outputs), how to export it with gh, and why it does not by itself make a team compliant with any control."
+title: "Auto-approval audit evidence for each PR"
+description: "The record opendrs leaves on every pull request it scores or approves, how to export it with gh, and why it is not compliance on its own."
 ---
 
 # What auto-approval leaves for auditors

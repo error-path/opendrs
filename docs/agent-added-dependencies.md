@@ -1,6 +1,6 @@
 ---
-title: "Review pull requests where a coding agent adds a dependency"
-description: "Why a dependency added by a coding agent needs a person: invented or mistyped package names and install scripts. What opendrs does with manifest and lockfile changes (never auto-approves them by default), what it does not check, and a short checklist for reviewers."
+title: "Review PRs where a coding agent adds a dependency"
+description: "Why a dependency a coding agent adds needs a person, how opendrs handles manifest and lockfile changes, and a checklist for reviewers."
 ---
 
 # Review pull requests where a coding agent adds a dependency

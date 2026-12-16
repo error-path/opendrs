@@ -1,6 +1,6 @@
 ---
 title: "About these docs"
-description: "Who maintains opendrs, how its code, docs and research notes are written and reviewed, and how to reproduce every benchmark number on this site."
+description: "Who maintains opendrs, how its code, docs and research notes are written and reviewed, and how to reproduce every benchmark number here."
 ---
 
 # About these docs

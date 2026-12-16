@@ -1,6 +1,6 @@
 ---
 title: "Policy and safety rails: how opendrs decides"
-description: "The ordered decision rules opendrs applies to every pull request, how it picks reviewers, and the safety rails that keep the GitHub Action from approving a PR it should not: hard blocks, binary and submodule checks, the self-modification guard, sampling, freeze windows, per-source policy, deferred review, landing delay and prompt-injection defenses."
+description: "The ordered rules opendrs uses to auto-approve, defer or send a PR to a human, and the safety rails that stop a wrong approval."
 ---
 
 # Policy and safety rails: how opendrs decides

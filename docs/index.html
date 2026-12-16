@@ -2,7 +2,7 @@
 layout: default
 layout_class: home
 software: true
-description: "Open-source PR blast radius analyzer. A calibrated 0-1 risk score per pull request: low-risk, AI-reviewed PRs auto-approve; risky ones wait for a human."
+description: "Open-source PR blast radius analyzer. A 0-1 risk score per pull request: low-risk, AI-reviewed PRs auto-approve; risky ones wait for a human."
 faq:
   - q: "What is the blast radius of a pull request?"
     a: "It is how much can break if the change is wrong: how many files import the changed code, whether exported or public symbols changed, and whether the change reaches critical paths. opendrs measures it from your import graph and combines it with file history, author experience, size and missing tests into one 0-1 risk score. See [What is PR blast radius?](blast-radius.html)."

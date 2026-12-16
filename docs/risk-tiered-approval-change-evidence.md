@@ -1,6 +1,6 @@
 ---
-title: "Risk-tiered approval as change evidence: a PR risk score for standard changes and change control"
-description: "How a per-PR risk score can support a risk-tiered change approval process (pre-authorised low-risk changes, a named human for the rest) in regulated teams, what FCA, GDS, DORA, APRA and ASD sources say about it, and what none of them say."
+title: "Risk-tiered change approval with a PR risk score"
+description: "How a per-PR risk score supports risk-tiered change approval in regulated teams, and what FCA, DORA, APRA and ASD guidance says."
 ---
 
 # Risk-tiered approval as change evidence
