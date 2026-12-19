@@ -41,8 +41,12 @@ estimate is weaker than it looks, grouped by the model, the [signals](signals.md
 
 ## The GitHub Action
 
-- **Required checks are matched by name.** opendrs does not verify which app produced a check run,
-  so protect the names you list (see the [GitHub Action guide](github-action.md)).
+- **A required AI-review check given as a plain name matches any app.** Any workflow or GitHub App
+  with `checks: write` can publish a check run under any name. Pin each entry in
+  `autoApprove.requireAiReview.checks` to the app that publishes it with `{ name, app }`, so a
+  same-named check from another app is ignored. A check pinned to `github-actions` still cannot
+  tell one workflow from another, so give that reviewer job a name no other job uses (see
+  [Pin a check to the app that publishes it](github-action.md#pin-a-check-to-the-app-that-publishes-it)).
 - **Fork pull requests get a narrower score.** The opt-in fork workflow scores from GitHub's API
   without the fork's commits: no LLM judge, author expertise unknown, and files GitHub sends no
   patch for count as binary, or, when GitHub counts changed lines, leave the signals that read

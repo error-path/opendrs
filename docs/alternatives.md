@@ -1,6 +1,6 @@
 ---
-title: "Auto-approve alternatives: 10 tools for low-risk PRs"
-description: "Compare 10 auto-approve alternatives for low-risk pull requests, including Mergify, CodeRabbit, Gitar and PR-Agent, and when each one fits."
+title: "Auto-approve alternatives: 12 tools for low-risk PRs"
+description: "Compare 12 auto-approve alternatives for low-risk pull requests, including Mergify, CodeRabbit, Gitar and PR-Agent, and when each one fits."
 ---
 
 # Auto-approve alternatives for low-risk pull requests
@@ -14,15 +14,16 @@ This page compares both kinds and says when each is the better
 choice, including when opendrs is not.
 
 It was written by the opendrs maintainers from each project's public documentation in October and
-November 2026, and last checked against them on 22 November 2026. If something here is out of date, please
-[open an issue](https://github.com/error-path/opendrs/issues).
+November 2026, and last checked against them on 22 November 2026. The Copilot and PR-Agent rows
+were checked again, and Macroscope and Devin Review added, on 19 December 2026. If something here
+is out of date, please [open an issue](https://github.com/error-path/opendrs/issues).
 
 **In short:** if you can say in a rule which PRs are safe (dependency bumps, a bot's PRs, docs
 only), a rule-based tool is simpler and more predictable. If you want each PR's risk judged from
 its content and history, use a risk-scoring tool. Of those below, opendrs, Greptile, cubic,
-CodeRabbit, Cursor's approval agents, Dash0 AutoMerge, Gitar, PR-Agent, Merge Steward and, when
-approvals are turned on, Copilot code review can approve PRs. Most of them are hosted AI reviewers
-that approve what their own review rates low risk. opendrs runs entirely in your CI with
+CodeRabbit, Cursor's approval agents, Dash0 AutoMerge, Gitar, Macroscope, Devin Review, PR-Agent,
+Merge Steward and, when approvals are turned on, Copilot code review can approve PRs. Most of them
+are hosted AI reviewers that approve what their own review rates low risk. opendrs runs entirely in your CI with
 no service or API key, and its score can be backtested against your own repository's history. To
 see what it measures, read [what PR blast radius is](blast-radius.md); to set it up, see
 [auto-approve low-risk pull requests](auto-approve.md).
@@ -59,12 +60,14 @@ conditions you write.
 | [CodeRabbit Merge Risk](https://docs.coderabbit.ai/pr-reviews/merge-risk) | A Minimal to Critical rating at the end of each review, from its remaining findings; the method behind it is not published | Approves up to the merge risk limit you set; withholds approval when the rating is unavailable; does not merge | Hosted; GitHub, GitLab, Azure DevOps and Bitbucket; paid plans |
 | [Dash0 AutoMerge](https://www.dash0.com/docs/dash0/darkplane/automerge) | One AI evaluator per criterion scores 0-100 (by default blast radius, evidence quality, change footprint); protected paths are held back | Dry run, auto-approve, or approve and merge | Dash0, an observability platform; GitHub and GitLab |
 | [Gitar risk triage](https://www.sonarsource.com/products/gitar/features/risk-triage/) (Sonar) | Rates each PR Low, Medium or High from the full diff against your team's written definition; uncertain changes rate Medium, failures High | Auto-approves low and medium, auto-merges low only | Hosted; approval and merge on Pro and Enterprise plans |
+| [Macroscope Approvability](https://docs.macroscope.com/approvability.md) | An agent weighs the changes, code ownership, git blame history and the author's role; its criteria "favor small, low-risk changes" and hold refactors, schema changes, security-sensitive code and breaking changes for a person | Approves, or reports "Would Approve" in preview mode; does not merge. Its docs say "This is not a fail-closed gate": protected paths, errors and timeouts give a neutral or skipped result that GitHub accepts, so keep GitHub's required reviews | GitHub; the eligibility agent costs 30 Agent credits ($0.30) a run |
+| [Devin Review Autoapprover](https://docs.devin.ai/work-with-devin/devin-review.md) (beta) | Devin's review findings plus a built-in rubric of intent, code quality and incident risk, for PRs that match a rule you set | Approves the reviewed commit or leaves the PR for a person, on every push; a shadow mode records verdicts only. Does not merge, but its approval can let your auto-merge or merge queue proceed | Devin Review; needs beta access |
 | [Cursor approval agents](https://cursor.com/docs/approval-agents) | Policy rules, ownership and history signals, findings from Cursor's review agents, and LLM analysis | Approves low-risk PRs and routes the rest to reviewers; does not merge | Cursor's cloud; team and enterprise plans |
-| [PR-Agent](https://github.com/qodo-ai/pr-agent) | An LLM reviews the PR and estimates review effort (1-5) | Optional: approves PRs below an effort threshold, or with no findings (`enable_auto_approval`) | GitHub App, Action or CLI; needs an LLM key |
+| [PR-Agent](https://github.com/The-PR-Agent/pr-agent) (community-owned since Qodo handed it over in April 2026) | An LLM reviews the PR and estimates review effort (1-5). Deterministic risk checks and a merge recommendation computed from them were proposed in November 2026 ([#4695](https://github.com/The-PR-Agent/pr-agent/issues/4695), [#4696](https://github.com/The-PR-Agent/pr-agent/issues/4696)), not shipped | Optional: approves PRs below an effort threshold, or with no findings (`enable_auto_approval`) | GitHub App, Action or CLI; needs an LLM key |
 | [MergeShield Risk Check](https://github.com/mergeshield/risk-check) | Claude reads the change and scores six dimensions, 0-100 | No: passes or fails a check against a threshold | Calls the MergeShield API; needs an account and API key |
 | [Merge Steward](https://github.com/performer220/merge-steward-pr-review) | Gemini scores six dimensions 0-3, including blast radius | Yes: approves low-risk changes and can request auto-merge | GitHub Action; needs a Gemini API key |
 | [Blast-Radius](https://github.com/bipu-biz/Blast-Radius) | Dependency graph from the TypeScript AST plus an AI summary | No: analysis for reviewers | Hosted web app |
-| [GitHub Copilot code review](https://docs.github.com/en/copilot/using-github-copilot/code-review/using-copilot-code-review) | An LLM reviews the diff and leaves comments | Optional: leaves a "Comment" review by default; approvals can be turned on, but they do not count toward required reviews | GitHub; Copilot plan |
+| [GitHub Copilot code review](https://docs.github.com/en/copilot/how-tos/copilot-on-github/set-up-copilot/configure-code-review) | An LLM reviews the diff and leaves comments | Optional: leaves a "Comment" review by default. Admins can let it approve, and separately let those approvals count toward required approvals (generally available since [28 October 2026](https://github.blog/changelog/2026-10-28-copilot-code-review-merge-with-confidence-with-max-and-approvals)). A repository can limit that to PRs where every changed file matches one of up to 15 path globs. Off by default; does not merge | GitHub; Copilot Pro, Pro+, Max, Business or Enterprise |
 | [Circuit Breaker](https://arxiv.org/abs/2601.00753) (MSR 2026 paper) | A model over simple cues known when the PR is opened (file types, patch size) predicts which agent-authored PRs will need heavy review; reports AUC 0.96 on 33,707 agent PRs | No: triage for reviewers; it predicts review effort, not defects | Research paper; no code linked from the arXiv page |
 | [DRS-OSS](https://arxiv.org/abs/2511.21964) | Fine-tuned Llama 3.1 8B classifier over the diff and commit message | Flags risky diffs in CI | Self-hosted model service with a REST API |
 | Meta's Diff Risk Score | Models trained on Meta's own incidents | Gates code at Meta | Internal to Meta; described in [papers](https://arxiv.org/abs/2410.06351), not released |
@@ -85,10 +88,10 @@ conditions you write.
 - **You already use Cursor on a team plan:** its approval agents approve low-risk PRs inside
   Cursor's cloud. opendrs gives you a score you can backtest and keep in your own CI, and it can
   merge or queue what it approves.
-- **You already pay for a hosted AI reviewer:** Greptile, cubic and CodeRabbit can approve what
-  their own review rates low risk, and Gitar and Dash0 AutoMerge can also merge it. Turn that on
-  first; it is the least setup. opendrs adds a second, independent signal from git history and the
-  dependency graph, and can require that reviewer's check to pass before it approves.
+- **You already pay for a hosted AI reviewer:** Greptile, cubic, CodeRabbit, Macroscope, Devin
+  Review and Copilot code review can approve what their own review rates low risk, and Gitar and
+  Dash0 AutoMerge can also merge it. Turn that on first; it is the least setup. opendrs adds a
+  second, independent signal from git history and the dependency graph, and can require that reviewer's check to pass before it approves.
 - **You want an LLM's judgment of each PR as the gate:** PR-Agent, Merge Steward, MergeShield Risk
   Check, gitStream's AI review or Copilot code review with approvals turned on. They read the change like a reviewer would. opendrs's optional LLM
   judge does the same, but it can only raise the score, so a diff that talks the model into "safe"

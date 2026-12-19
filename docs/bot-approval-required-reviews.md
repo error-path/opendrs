@@ -5,7 +5,8 @@ description: "PR still says Review required after a GitHub Actions or bot approv
 
 # Why a bot approval does not count as a required review
 
-Last checked against GitHub's documentation: 22 November 2026.
+Last checked against GitHub's documentation: 22 November 2026. The two Copilot rows were checked
+again on 19 December 2026.
 
 You add a workflow step that approves pull requests, the approval shows up, and the PR still says
 "Review required", or auto-merge never fires. GitHub checks who approved, what that account wrote,
@@ -18,7 +19,8 @@ documentation, and then how [opendrs](./) approves.
 |---|---|---|
 | The approve call fails with 403 | The repository blocks workflows from approving PRs. Repositories in a personal account block it by default; repositories in an organization inherit the organization's setting ([GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)). | **Settings > Actions > General > Workflow permissions:** enable *Allow GitHub Actions to create and approve pull requests*. If it is greyed out, the setting is inherited from the organization (or enterprise); an owner there has to allow it first. Give the job `pull-requests: write`. |
 | The approve call fails on a PR the same bot opened | "Pull request authors cannot approve their own pull requests" ([GitHub](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews)). A workflow that opens a PR with `GITHUB_TOKEN` and approves it with `GITHUB_TOKEN` is one account approving its own PR. The same holds for an agent's GitHub App approving a PR that app opened. | Approve with a different identity: a separate GitHub App token, or a person. |
-| The approval shows, but the PR still needs a review | The approval came from GitHub Copilot. Its approvals are shown, but they "do not count toward those requirements" ([GitHub](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews)). | Have a person, or an approver that counts, approve. |
+| The approval shows, but the PR still needs a review | The approval came from GitHub Copilot code review. By default its approvals are shown but "do not count toward those requirements" ([GitHub](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews)). Since 28 October 2026 an admin can let them count, with *Allow Copilot approvals to count toward merge requirements* in the repository or *Count Copilot approvals toward merge requirements* in the organization. If the repository also lists file paths, an approval counts only when every changed file matches one of the globs ([GitHub](https://docs.github.com/en/copilot/how-tos/copilot-on-github/set-up-copilot/configure-code-review)). | Have a person, or an approver that counts, approve. To let Copilot's approval count, turn the setting on under **Settings > Copilot > Code review** and check that the PR's files match its path list. |
+| A PR that Copilot opened needs one more approval than the ruleset asks for | Rulesets have *Require an additional approval for unattributed Copilot pull requests*, on by default and in public preview. When Copilot opens a PR under its own identity, not on behalf of a person, "the ruleset requires one more approval than the number you configured": a ruleset that requires one approval "requires two approvals from people with write access" ([GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)). | Get the extra approval, or clear the setting in the ruleset if one approval is enough for those PRs. |
 | "Review required from code owners" | With *Require review from Code Owners*, "any pull request that affects code with a code owner must be approved by that code owner" ([GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). A bot that is not the code owner for those files does not satisfy it. | Keep code owner review for the paths that need a person, or drop the requirement on paths you want a bot to approve. |
 | The approval counted, then a bot pushed a commit and it stopped counting | With *Require approval of the most recent reviewable push*, the last push must be approved by someone other than the person who pushed it ([GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). An autofix or formatting bot that pushes and then approves is approving its own push. | Approve from a different identity than the one that pushes. |
 | The approval disappeared after a push | With *Dismiss stale pull request approvals when new commits are pushed*, a push that changes the diff dismisses the approval, and the PR "cannot be merged until someone approves the work again" ([GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). | Expected: run the approving workflow on every push (`synchronize`), so it decides again for the new commit. |
@@ -29,8 +31,9 @@ documentation, and then how [opendrs](./) approves.
 
 Approvals that count toward a required review come from accounts with write permission
 ([GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)).
-GitHub's documentation does not say in one sentence whether a `github-actions[bot]` approval
-counts; with the repository setting above turned on, opendrs relies on it counting.
+GitHub's documentation does not say in one sentence whether a `github-actions[bot]` approval, or
+a third-party GitHub App's approval, counts; with the repository setting above turned on, opendrs
+relies on it counting.
 
 ## "Require review, but not for bots"
 

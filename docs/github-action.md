@@ -129,8 +129,12 @@ entry, so an error never leaves an earlier approval in force.
    approvals (required).** See below. opendrs checks it before every approval and does not
    approve without it. opendrs's approval counts as the required approval.
 4. **Recommended:** in the same ruleset, require the status checks you trust (tests, your AI
-   review) and the opendrs job's check. opendrs cannot verify which checks you require, because
-   a job's check name depends on your workflow.
+   review). opendrs cannot verify which checks you require, because a job's check name depends on
+   your workflow. You can also require the opendrs job's check, but know what it proves: the job
+   succeeds whatever the decision, including `human-review` on a red PR, and fails only when
+   opendrs itself errors. So a green opendrs check means opendrs ran, not that the PR was eligible
+   for auto-approval. What keeps an ineligible PR from merging without a person is the required
+   approval in step 3, because opendrs approves only eligible PRs.
 
 If you require review from code owners, opendrs cannot satisfy it, because the bot is not a code
 owner. For this and the other reasons GitHub ignores a bot's approval, see
