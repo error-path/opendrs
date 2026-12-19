@@ -46,10 +46,11 @@ jobs:
   opendrs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # the score reads past commits and authors
-      - uses: error-path/opendrs@v0
+          persist-credentials: false   # keep the token out of .git/config
+      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
 ```
 {% endraw %}
 
@@ -110,7 +111,7 @@ access can add a label.
 
 {% raw %}
 ```yaml
-      - uses: error-path/opendrs@v0
+      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
         id: opendrs
       - if: steps.opendrs.outputs.approved == 'true' && steps.opendrs.outputs.captain == 'quick'
         env: { GH_TOKEN: "${{ github.token }}", PR: "${{ github.event.pull_request.number }}" }
@@ -199,7 +200,7 @@ one more condition, approve only when both agree, in the same job after the open
 
 {% raw %}
 ```yaml
-      - uses: error-path/opendrs@v0
+      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
         id: opendrs
         with:
           sample-salt: ${{ secrets.OPENDRS_SAMPLE_SALT }}

@@ -28,7 +28,7 @@ open-source implementation that runs in any git repository, with no service to h
 
 | Use it as | Command | Details |
 |---|---|---|
-| GitHub Action | `uses: error-path/opendrs@v0` ([Marketplace](https://github.com/marketplace/actions/opendrs-pr-risk-score-and-blast-radius)) | Comments, labels and, optionally, approves and merges. [GitHub Action reference](docs/github-action.md) |
+| GitHub Action | `uses: error-path/opendrs@<release commit>` ([Marketplace](https://github.com/marketplace/actions/opendrs-pr-risk-score-and-blast-radius)) | Comments, labels and, optionally, approves and merges. [GitHub Action reference](docs/github-action.md) |
 | CLI | `npx @error-path/opendrs score` | [CLI, MCP server, Claude Code plugin and agent skill](docs/cli-and-mcp.md) |
 | MCP server (any agent) | `npx -y @error-path/opendrs mcp` | Tools: `score_diff`, `review_brief`, `self_check_items`, `explain_file_risk`, `list_hotspots`, `suggest_reviewers` |
 | Claude Code plugin (skill plus MCP server) | `/plugin marketplace add error-path/opendrs`, then `/plugin install opendrs@opendrs` | |
@@ -64,11 +64,17 @@ jobs:
   opendrs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # required: the score reads past commits and authors
-      - uses: error-path/opendrs@v0
+          persist-credentials: false   # keep the token out of .git/config
+      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
 ```
+
+Both actions are pinned to a release commit, with the version in a comment; Dependabot can keep
+the pins current. `@v0` also works, but it is a moving tag that follows the latest 0.x release,
+so whoever can move it decides what runs with your token: pin a commit for any workflow that
+approves or merges.
 
 This only comments and labels. Approval is off until you turn it on in `.opendrs.yml` on your
 default branch; see [how to auto-approve low-risk PRs](docs/auto-approve.md) and the

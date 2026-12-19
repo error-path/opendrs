@@ -58,7 +58,7 @@ output directly:
 
 {% raw %}
 ```yaml
-- uses: error-path/opendrs@v0
+- uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
   id: opendrs
 - uses: anthropics/claude-code-action@v1
   with:
@@ -98,10 +98,10 @@ jobs:
   review:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: error-path/opendrs@v0
+      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
         id: opendrs
       - uses: anthropics/claude-code-action@v1
         with:

@@ -2,6 +2,16 @@
 
 All notable changes to opendrs. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- The workflow `opendrs init` writes, and every workflow example in the README and the docs, pin
+  `actions/checkout` and opendrs to a release commit with the version as a comment, instead of
+  `@v5` and the moving `@v0` tag, and set `persist-credentials: false` on the checkout, which a PR
+  run does not need. The scheduled sweep keeps the token: it fetches each PR with git. Finish a
+  release now moves these pins to each stable release.
+
 ## 0.8.1 - 2026-12-13
 
 ### Added

@@ -60,6 +60,11 @@ describe("finish-a-release workflow", () => {
     expect(runs).toContain('node scripts/release.mjs pin-dogfood "$VERSION" "$(git rev-parse "refs/tags/$TAG^{commit}")"');
   });
 
+  it("pins the docs' workflow examples and the init template to the release tag's commit", () => {
+    const runs = jobs.pins!.steps.map((step) => step.run ?? "").join("\n");
+    expect(runs).toContain('node scripts/release.mjs pin-docs "$VERSION" "$(git rev-parse "refs/tags/$TAG^{commit}")"');
+  });
+
   it("never puts an expression inside a shell script, where a value could run as code", () => {
     for (const step of allSteps) expect(step.run ?? "").not.toContain("${{");
   });

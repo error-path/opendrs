@@ -2,10 +2,10 @@ name: Finish a release
 
 # Run by hand after you approve a staged npm version: publishes server.json to the MCP registry,
 # moves the major tag (v0) to the release so `@v0` users get it, and opens one PR, as opendrs-bot
-# so CI runs on it, that pins the Claude Code plugin and this repository's own opendrs step to the
-# release. Only the repository owner can run it. The registry login uses the run's OIDC token; the
-# only stored secret is the opendrs-bot key, used in the pins job alone. See docs/maintaining.md,
-# "Releasing".
+# so CI runs on it, that pins the Claude Code plugin, this repository's own opendrs step and the
+# docs' workflow examples to the release. Only the repository owner can run it. The registry login
+# uses the run's OIDC token; the only stored secret is the opendrs-bot key, used in the pins job
+# alone. See docs/maintaining.md, "Releasing".
 on:
   workflow_dispatch:
     inputs:
@@ -159,11 +159,13 @@ jobs:
         with:
           node-version: 24
       # release.mjs imports only Node's own modules, and nothing is installed in this job.
-      - name: Pin the plugin and the dogfood action
+      - name: Pin the plugin, the dogfood action and the docs' workflow examples
         id: pin
         run: |
           node scripts/release.mjs pin-plugin "$VERSION"
           node scripts/release.mjs pin-dogfood "$VERSION" "$(git rev-parse "refs/tags/$TAG^{commit}")"
+          # A prerelease leaves the docs on the last stable release.
+          node scripts/release.mjs pin-docs "$VERSION" "$(git rev-parse "refs/tags/$TAG^{commit}")"
           if git diff --quiet; then
             echo "main already pins $VERSION; no PR to open." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -188,5 +190,5 @@ jobs:
           git push "https://x-access-token:$GH_TOKEN@github.com/$REPOSITORY.git" "HEAD:refs/heads/$BRANCH"
           URL=$(gh pr create --repo "$REPOSITORY" --base main --head "$BRANCH" \
             --title "chore(release): pin the plugin and this repository's opendrs to $VERSION" \
-            --body "Opened by **Finish a release** for $TAG: npm serves $VERSION and the MCP registry lists it. Pins the Claude Code plugin's npx calls and the dogfood action (.github/actions/opendrs-release) to the release. Merge when CI passes.")
+            --body "Opened by **Finish a release** for $TAG: npm serves $VERSION and the MCP registry lists it. Pins the Claude Code plugin's npx calls, the dogfood action (.github/actions/opendrs-release) and the workflow examples in the docs and the init template to the release. Merge when CI passes.")
           echo "### Pins PR opened: $URL" >> "$GITHUB_STEP_SUMMARY"
