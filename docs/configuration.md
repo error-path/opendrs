@@ -25,7 +25,8 @@ description: "Every key in .opendrs.yml with its default: risk thresholds, auto-
 
 ## The full file with every default
 
-All keys are optional. This is the full file with every default (`opendrs init` writes it):
+All keys are optional. This is the full file with every default. `opendrs init` writes the same defaults
+in a shorter file with more comments:
 
 ```yaml
 thresholds:
@@ -44,6 +45,11 @@ autoApprove:
   maxChangedLines: 400  # never auto-approve above this, whatever the score
   sizeCapExempt: []     # never counts toward maxChangedLines, whatever its language family
   countInertLines: false   # true restores the old behaviour: every changed line counts
+  landingDelayMinutes: 0   # minutes an eligible PR waits, on the same head commit, before approval
+  deferredReview:       # land now, review after merge, for scores just above green
+    enabled: false
+    # below: 0.45       # upper end of the deferred band (thresholds.mode units); needed when enabled
+    sources: [human]
 
 paths:
   # block and critical are matched ignoring case, and a list you set adds to these defaults.
@@ -55,7 +61,7 @@ paths:
           "**/setup.py", "**/setup.cfg", "**/pyproject.toml", "**/pip.conf",
           "**/build.gradle", "**/build.gradle.kts", "**/settings.gradle*", "**/gradle/wrapper/**",
           "**/pom.xml", "**/.mvn/**",
-          "**/Cargo.toml", "**/build.rs", "**/go.mod",
+          "**/Cargo.toml", "**/build.rs", "**/go.mod", "**/Package.swift",
           "**/Gemfile", "**/Rakefile", "**/*.gemspec",
           "**/requirements*.txt", "**/conftest.py", "**/.pre-commit-config.y*ml", "**/tox.ini",
           "**/noxfile.py",
@@ -133,6 +139,8 @@ llm:
   # apiKeyEnv: MY_KEY_VAR   # a remote baseUrl or custom apiKeyEnv needs OPENDRS_TRUST_REPO_LLM=1 outside the Action; a localhost baseUrl gets no key without it
   includeDescription: false   # the PR body is untrusted; title only by default
   maxDiffChars: 60000
+  requireSafe: false          # true: auto-approve only when the judge calls every hunk it saw safe
+  minConfidence: 8            # with requireSafe, the judge's confidence (0-10) must be at least this
   verify:                     # the verification pass, see verification.html
     enabled: false            # one batched call that keeps, drops or downgrades each brief item
     maxTokens: 40000          # estimated prompt tokens above which the call is skipped (fails open)
@@ -182,12 +190,13 @@ freezes: []   # while a window is active: auto-approval suspended, or held to a 
 #    green: 0.15                  # same units as thresholds; must be below thresholds.green
 
 sources:      # per-source policy; every setting only tightens the gate
-  agent:
-    green: 0.2                # stricter green for AI-agent PRs (thresholds.mode units)
-    requireSafe: true         # LLM judge must call every hunk safe (needs llm.enabled)
-    dailyCap: 20              # at most 20 agent commits landed in the last 24 hours
-    trackRecord: { days: 60, minCommits: 10, maxRevertRate: 0.05 }
-    patterns: []              # extra regexes over commit messages / author emails
+  agent: {}   # nothing set by default; an example, as `opendrs init` writes it:
+#    green: 0.2                # stricter green for AI-agent PRs (thresholds.mode units)
+#    requireSafe: true         # LLM judge must call every hunk safe (needs llm.enabled)
+#    landingDelayMinutes: 60   # a longer landing delay for this source
+#    dailyCap: 20              # at most 20 agent commits landed in the last 24 hours
+#    trackRecord: { days: 60, minCommits: 10, maxRevertRate: 0.05 }
+#    patterns: []              # extra regexes over commit messages / author emails
   bot: {}
   human: {}
 ```
