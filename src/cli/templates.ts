@@ -360,6 +360,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Pinned to release commits; the version is in the comment. Dependabot can keep them current.
+      # error-path/opendrs@v0 also works: a moving tag for the latest 0.x release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # full history: the score uses past commits and authors

@@ -75,7 +75,7 @@ describe("workflows the docs and opendrs init teach", () => {
   });
 
   it("call @v0 a moving tag wherever they mention it", () => {
-    for (const path of ["README.md", "docs/github-action.md", "docs/auto-approve.md"]) {
+    for (const path of ["README.md", "docs/github-action.md", "docs/auto-approve.md", "docs/llm-reviewers.md"]) {
       const text = read(path);
       expect(text, path).toMatch(/`@v0`[^.]*moving tag/);
     }

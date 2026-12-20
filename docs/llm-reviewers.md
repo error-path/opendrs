@@ -117,7 +117,9 @@ jobs:
 ```
 {% endraw %}
 
-As in the action's own `examples/pr-review-comprehensive.yml`.
+As in the action's own `examples/pr-review-comprehensive.yml`. opendrs is pinned to the latest
+release's commit, with the version in a comment. `@v0` also works: it is a moving tag that always
+points to the latest 0.x release, so whoever can move it decides what runs with your token.
 
 ### Run a paid review only above a risk threshold
 

@@ -28,7 +28,7 @@ open-source implementation that runs in any git repository, with no service to h
 
 | Use it as | Command | Details |
 |---|---|---|
-| GitHub Action | `uses: error-path/opendrs@<release commit>` ([Marketplace](https://github.com/marketplace/actions/opendrs-pr-risk-score-and-blast-radius)) | Comments, labels and, optionally, approves and merges. [GitHub Action reference](docs/github-action.md) |
+| GitHub Action | `uses: error-path/opendrs@<release commit>`, or `@v0` for the latest 0.x release ([Marketplace](https://github.com/marketplace/actions/opendrs-pr-risk-score-and-blast-radius)) | Comments, labels and, optionally, approves and merges. [GitHub Action reference](docs/github-action.md) |
 | CLI | `npx @error-path/opendrs score` | [CLI, MCP server, Claude Code plugin and agent skill](docs/cli-and-mcp.md) |
 | MCP server (any agent) | `npx -y @error-path/opendrs mcp` | Tools: `score_diff`, `review_brief`, `self_check_items`, `explain_file_risk`, `list_hotspots`, `suggest_reviewers` |
 | Claude Code plugin (skill plus MCP server) | `/plugin marketplace add error-path/opendrs`, then `/plugin install opendrs@opendrs` | |
