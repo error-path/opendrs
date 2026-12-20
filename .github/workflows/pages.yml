@@ -89,7 +89,7 @@ jobs:
           if [ -s urls.txt ]; then cat urls.txt; else echo "No published pages changed."; fi
           { echo 'urls<<URLS_EOF'; cat urls.txt; echo 'URLS_EOF'; } >> "$GITHUB_OUTPUT"
       - if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v5.0.0
+        uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: docs/_site
 
