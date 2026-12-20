@@ -7384,6 +7384,43 @@ var OpendrsError = class extends Error {
   code;
 };
 
+// src/git/exec.ts
+import { execFile } from "node:child_process";
+var MAX_BUFFER = 256 * 1024 * 1024;
+var sharedEnvironment;
+function setGitEnvironment(variables) {
+  sharedEnvironment = variables;
+}
+function git(repoDir, args, opts = {}) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      "git",
+      ["--no-pager", "-c", "core.quotepath=off", "-c", "color.ui=false", ...args],
+      {
+        cwd: repoDir,
+        maxBuffer: MAX_BUFFER,
+        timeout: opts.timeoutMs ?? 12e4,
+        encoding: "utf8",
+        env: sharedEnvironment || opts.env ? { ...process.env, ...sharedEnvironment, ...opts.env } : void 0
+      },
+      (err, stdout, stderr) => {
+        if (err?.killed) {
+          const seconds = Math.round((opts.timeoutMs ?? 12e4) / 1e3);
+          reject(new OpendrsError(`git ${args[0]} timed out after ${seconds}s`, "git"));
+        } else if (err) reject(new OpendrsError(`git ${args[0]} failed: ${(stderr || err.message).trim()}`, "git"));
+        else resolve(stdout);
+      }
+    );
+  });
+}
+async function gitMaybe(repoDir, args) {
+  try {
+    return await git(repoDir, args);
+  } catch {
+    return void 0;
+  }
+}
+
 // src/report/fork-comment.ts
 var FORK_COMMENT_MARKER = "<!-- opendrs-fork -->";
 var PROJECT_URL = "https://github.com/error-path/opendrs";
@@ -28060,39 +28097,6 @@ function createBlobReader(repoDir) {
   });
 }
 
-// src/git/exec.ts
-import { execFile } from "node:child_process";
-var MAX_BUFFER = 256 * 1024 * 1024;
-function git(repoDir, args, opts = {}) {
-  return new Promise((resolve, reject) => {
-    execFile(
-      "git",
-      ["--no-pager", "-c", "core.quotepath=off", "-c", "color.ui=false", ...args],
-      {
-        cwd: repoDir,
-        maxBuffer: MAX_BUFFER,
-        timeout: opts.timeoutMs ?? 12e4,
-        encoding: "utf8",
-        env: opts.env && { ...process.env, ...opts.env }
-      },
-      (err, stdout, stderr) => {
-        if (err?.killed) {
-          const seconds = Math.round((opts.timeoutMs ?? 12e4) / 1e3);
-          reject(new OpendrsError(`git ${args[0]} timed out after ${seconds}s`, "git"));
-        } else if (err) reject(new OpendrsError(`git ${args[0]} failed: ${(stderr || err.message).trim()}`, "git"));
-        else resolve(stdout);
-      }
-    );
-  });
-}
-async function gitMaybe(repoDir, args) {
-  try {
-    return await git(repoDir, args);
-  } catch {
-    return void 0;
-  }
-}
-
 // src/git/glob.ts
 var cache = /* @__PURE__ */ new Map();
 function matchGlob(pattern, path, opts = {}) {
@@ -33855,6 +33859,24 @@ async function runScoreOnly(dependencies, limits = FORK_SCORE_LIMITS) {
   return result;
 }
 
+// src/action/git-auth.ts
+function gitCredentials(token) {
+  return Buffer.from(`x-access-token:${token}`).toString("base64");
+}
+function gitAuthEnvironment(env, token) {
+  const serverUrl = (env.GITHUB_SERVER_URL || "https://github.com").replace(/\/+$/, "");
+  const key = `http.${serverUrl}/.extraheader`;
+  const existingCount = Number(env.GIT_CONFIG_COUNT);
+  const first = Number.isInteger(existingCount) && existingCount > 0 ? existingCount : 0;
+  return {
+    GIT_CONFIG_COUNT: String(first + 2),
+    [`GIT_CONFIG_KEY_${first}`]: key,
+    [`GIT_CONFIG_VALUE_${first}`]: "",
+    [`GIT_CONFIG_KEY_${first + 1}`]: key,
+    [`GIT_CONFIG_VALUE_${first + 1}`]: `AUTHORIZATION: basic ${gitCredentials(token)}`
+  };
+}
+
 // src/action/run.ts
 import { writeFile as writeFile2 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -34698,6 +34720,11 @@ async function runFromEnv(env, write) {
     const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
     const client = new GitHubClient({ token: inputs.token, apiUrl, graphqlUrl: env.GITHUB_GRAPHQL_URL ?? `${apiUrl}/graphql`, owner, repo });
     const repoDir = env.GITHUB_WORKSPACE ?? process.cwd();
+    if (mode === "full") {
+      (write ?? ((text) => void process.stdout.write(text)))(`::add-mask::${gitCredentials(inputs.token)}
+`);
+      setGitEnvironment(gitAuthEnvironment(env, inputs.token));
+    }
     if (mode === "score-only") {
       await runScoreOnly({ repoDir, event, repository: `${owner}/${repo}`, client: restrictToForkScore(client), io });
       return 0;

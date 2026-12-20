@@ -2,6 +2,22 @@
 
 All notable changes to opendrs. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- The workflow `opendrs init` writes, and every workflow example in the README and the docs, pin
+  `actions/checkout` and opendrs to a release commit with the version as a comment, instead of
+  `@v5` and the moving `@v0` tag, and set `persist-credentials: false` on the checkout. Finish a
+  release now moves these pins to each stable release.
+
+### Fixed
+
+- The Action's own git fetches send the `github-token` input, so the drift check after a
+  force-push and the scheduled sweep work in a private repository whose checkout sets
+  `persist-credentials: false`. Before, the drift check was skipped with a note and the sweep's
+  fetch failed.
+
 ## 0.8.1 - 2026-12-13
 
 ### Added

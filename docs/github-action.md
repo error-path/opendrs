@@ -30,13 +30,27 @@ jobs:
   opendrs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: error-path/opendrs@v0
+          persist-credentials: false
+      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
         id: opendrs
 ```
 {% endraw %}
+
+Both actions are pinned to a release commit, with the version in a comment, as in every example on
+this page; Dependabot can keep the pins current. `@v0` also works, but it is a moving tag that
+follows the latest 0.x release, so whoever can move it decides what runs with your token: pin a
+commit for any workflow that approves or merges.
+
+`persist-credentials: false` keeps the job's token out of `.git/config`. opendrs needs no stored
+git credentials: it calls the GitHub API with the `github-token` input, and its own git fetches
+send that token too. Those are the drift check's fetch of an earlier scored head after a
+force-push, and the [sweep](#deferred-review-and-landing-delay)'s fetch of each PR, so both work
+in a private repository. Releases up to 0.8.1 do not send the token with these fetches: with
+them, keep the checkout's stored credentials in a private repository, or the drift check is
+skipped after a force-push and the sweep fails.
 
 `fetch-depth: 0` is required. opendrs reads past commits (authors, earlier fixes and reverts),
 computes the merge-base of the PR, and reads the config from the base commit. With a shallow clone
@@ -150,7 +164,7 @@ a random secret and pass it:
 
 {% raw %}
 ```yaml
-      - uses: error-path/opendrs@v0
+      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
         with:
           sample-salt: ${{ secrets.OPENDRS_SAMPLE_SALT }}
 ```
@@ -282,7 +296,7 @@ jobs:
   claude-review:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Your AI review, for example anthropics/claude-code-action with a review prompt.
       # The job must FAIL when the review finds a blocking problem, so that a
       # successful "claude-review" check means the review passed.
@@ -292,10 +306,11 @@ jobs:
     if: ${{ !cancelled() }}   # still comment when the review fails
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: error-path/opendrs@v0
+          persist-credentials: false
+      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
 ```
 {% endraw %}
 
@@ -452,10 +467,11 @@ jobs:
   opendrs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: error-path/opendrs@v0
+          persist-credentials: false
+      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
 ```
 {% endraw %}
 

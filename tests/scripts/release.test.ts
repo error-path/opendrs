@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { bumpVersion, pinDogfood, pinPlugin, releaseNotes } from "../../scripts/release.mjs";
+import { bumpVersion, pinDocs, pinDogfood, pinPlugin, releaseNotes } from "../../scripts/release.mjs";
 
 let rootDir: string;
 
@@ -12,6 +12,10 @@ const OLD_COMMIT = "a".repeat(40);
 const NEW_COMMIT = "0123456789abcdef0123456789abcdef01234567";
 /** The dogfood action's path under the repository root. */
 const DOGFOOD_FILE = ".github/actions/opendrs-release/action.yml";
+/** The pages and the init template whose workflow examples pin an opendrs release. */
+const DOC_FILES = ["README.md", "docs/github-action.md", "docs/auto-approve.md", "docs/llm-reviewers.md", "src/cli/templates.ts"];
+/** One example's opendrs step, pinned to `commit` with `version` as the comment. */
+const docExample = (commit: string, version: string) => `      - uses: error-path/opendrs@${commit} # v${version}\n`;
 
 /** Writes `content` to `relativePath` under the temporary repository root. */
 const writeRepoFile = (relativePath: string, content: string) => {
@@ -40,6 +44,7 @@ beforeEach(() => {
   writeRepoFile("plugin/skills/opendrs/SKILL.md", "npx @error-path/opendrs@0.5.2 score\nnpx @error-path/opendrs@0.5.2 brief\n");
   writeRepoFile("llms-install.md", '"args": ["-y", "@error-path/opendrs@0.5.2", "mcp"]\n`npx -y @error-path/opendrs@0.5.2 mcp`\n');
   writeRepoFile(DOGFOOD_FILE, `runs:\n  steps:\n    - uses: error-path/opendrs@${OLD_COMMIT} # v0.5.2\n`);
+  for (const path of DOC_FILES) writeRepoFile(path, `Intro.\n${docExample(OLD_COMMIT, "0.5.2")}Text.\n${docExample(OLD_COMMIT, "0.5.2")}`);
 });
 
 afterEach(() => rmSync(rootDir, { recursive: true, force: true }));
@@ -131,6 +136,30 @@ describe("pinDogfood", () => {
     writeRepoFile(DOGFOOD_FILE, "runs:\n  steps: []\n");
     expect(() => pinDogfood(rootDir, "0.6.0", NEW_COMMIT)).toThrow(/pins no opendrs release commit/);
     expect(readRepoFile(DOGFOOD_FILE)).toBe("runs:\n  steps: []\n");
+  });
+});
+
+describe("pinDocs", () => {
+  it("pins every workflow example in the docs and the init template to the release commit, with the tag as a comment", () => {
+    expect(pinDocs(rootDir, "0.6.0", NEW_COMMIT)).toEqual(DOC_FILES);
+    for (const path of DOC_FILES) expect(readRepoFile(path)).toBe(`Intro.\n${docExample(NEW_COMMIT, "0.6.0")}Text.\n${docExample(NEW_COMMIT, "0.6.0")}`);
+    expect(pinDocs(rootDir, "0.6.0", NEW_COMMIT)).toEqual([]);
+  });
+
+  it("leaves the docs on the last stable release for a prerelease", () => {
+    expect(pinDocs(rootDir, "0.6.0-rc.1", NEW_COMMIT)).toEqual([]);
+    expect(readRepoFile("README.md")).toContain(docExample(OLD_COMMIT, "0.5.2"));
+  });
+
+  it("refuses a commit that is not a full SHA, and a value that is not a version", () => {
+    expect(() => pinDocs(rootDir, "0.6.0", "v0.6.0")).toThrow(/not a full commit SHA/);
+    expect(() => pinDocs(rootDir, "0.6.0 && id", NEW_COMMIT)).toThrow(/not a version/);
+  });
+
+  it("refuses to run when a file pins no release commit, and changes nothing", () => {
+    writeRepoFile("docs/auto-approve.md", "      - uses: error-path/opendrs@v0\n");
+    expect(() => pinDocs(rootDir, "0.6.0", NEW_COMMIT)).toThrow(/docs\/auto-approve.md pins no opendrs release commit/);
+    expect(readRepoFile("README.md")).toContain(docExample(OLD_COMMIT, "0.5.2"));
   });
 });
 

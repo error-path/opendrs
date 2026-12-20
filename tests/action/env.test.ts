@@ -13,6 +13,7 @@ vi.mock("../../src/report/markdown.js", async (importOriginal) => ({
 
 const { scoreDiff } = await import("../../src/engine.js");
 const { readInputs, readMode, runFromEnv } = await import("../../src/action/env.js");
+const { git, setGitEnvironment } = await import("../../src/git/exec.js");
 
 describe("readMode", () => {
   it("defaults to full, so a workflow without the input behaves as before", () => {
@@ -91,6 +92,7 @@ describe("runFromEnv", () => {
     repo = undefined;
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+    setGitEnvironment(undefined);
   });
 
   function setup() {
@@ -128,6 +130,15 @@ describe("runFromEnv", () => {
     vi.mocked(scoreDiff).mockResolvedValue(fakeResult(0.2, "green", "human-review"));
     expect(await runFromEnv(t.env, t.write)).toBe(0);
     expect(t.out()).toContain("::group::Score");
+  });
+
+  it("gives git the token for its own fetches, masked in the log, so the checkout needs no stored credentials", async () => {
+    const t = setup();
+    vi.mocked(scoreDiff).mockResolvedValue(fakeResult(0.2, "green", "human-review"));
+    expect(await runFromEnv(t.env, t.write)).toBe(0);
+    const credentials = Buffer.from("x-access-token:t").toString("base64");
+    expect(t.out()).toContain(`::add-mask::${credentials}\n`);
+    expect(await git(t.env.GITHUB_WORKSPACE!, ["config", "--get-all", "http.https://github.com/.extraheader"])).toBe(`\nAUTHORIZATION: basic ${credentials}\n`);
   });
 
   it("returns 1 with an ::error:: on an operational error, without a stack trace", async () => {

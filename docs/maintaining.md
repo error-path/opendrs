@@ -59,7 +59,9 @@ npm, and finishing.
    skips a version the registry already lists), moves the major tag (`v0`) to the release, and
    opens one PR as opendrs-bot that pins the Claude Code plugin and `llms-install.md` (`pin-plugin`) and this
    repository's own opendrs step (`pin-dogfood`, in `.github/actions/opendrs-release/action.yml`)
-   to the release. Untick **Move the major tag** for a release with a breaking change; a
+   to the release, and the workflow examples in the README, `docs/github-action.md`,
+   `docs/auto-approve.md`, `docs/llm-reviewers.md` and the `opendrs init` template (`pin-docs`) to
+   the release commit. A prerelease leaves the docs on the last stable release. Untick **Move the major tag** for a release with a breaking change; a
    prerelease never moves it. The registry checks that the npm package's `mcpName` matches
    `server.json`'s `name`, so this must run after npm has the version.
 7. Merge the pins PR when CI passes. The plugin directory follows `main`, so a pin merged before
