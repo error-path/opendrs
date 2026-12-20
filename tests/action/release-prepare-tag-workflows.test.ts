@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
+import { expectFixedCommit } from "../helpers/actions-lock.js";
 
 type Step = { name?: string; uses?: string; run?: string; with?: Record<string, unknown> };
 type Job = { needs?: string | string[]; permissions: Record<string, string>; steps: Step[] };
@@ -17,11 +18,11 @@ const tagJobs: Record<string, Job> = tag.jobs;
 
 describe("both release workflows", () => {
   it.each([
-    ["prepare", prepareJobs],
-    ["tag", tagJobs],
-  ])("%s pins every action to a full commit sha and puts no expression inside a shell script", (_name, jobs) => {
+    [".github/workflows/release-prepare.yml", prepareJobs],
+    [".github/workflows/release-tag.yml", tagJobs],
+  ])("%s runs every action at a fixed commit and puts no expression inside a shell script", (workflowPath, jobs) => {
     for (const step of stepsOf(jobs)) {
-      if (step.uses) expect(step.uses).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
+      if (step.uses) expectFixedCommit(workflowPath, step.uses);
       expect(step.run ?? "").not.toContain("${{");
     }
   });

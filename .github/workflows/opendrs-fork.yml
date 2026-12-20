@@ -25,13 +25,13 @@ jobs:
     outputs:
       result: ${{ steps.opendrs.outputs.result }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       # All three opendrs pins must be the same release commit. "Finish a release" cannot bump them: a
       # workflow's token may not change files under .github/workflows/.
-      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
+      - uses: error-path/opendrs@v0.8.1
         id: opendrs
         with:
           mode: score-only
@@ -45,7 +45,7 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
+      - uses: error-path/opendrs@v0.8.1
         with:
           mode: fork-comment
           result: ${{ needs.score.outputs.result }}
@@ -61,6 +61,6 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
+      - uses: error-path/opendrs@v0.8.1
         with:
           mode: fork-failure

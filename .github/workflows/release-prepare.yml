@@ -47,11 +47,11 @@ jobs:
             exit 1
           fi
       # Both jobs check out the commit the run started on, never one the build job names.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
       - run: npm ci
@@ -60,7 +60,7 @@ jobs:
           node scripts/release.mjs prepare "$VERSION"
           git diff --binary > "$RUNNER_TEMP/release.patch"
           test -s "$RUNNER_TEMP/release.patch" || { echo "::error::release:prepare changed nothing"; exit 1; }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: release-patch
           path: ${{ runner.temp }}/release.patch
@@ -76,18 +76,18 @@ jobs:
       VERSION: ${{ inputs.version }}
       BRANCH: release/${{ inputs.version }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: release-patch
           path: ${{ runner.temp }}/release
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       # Only contents and pull-requests: the patch is limited to release:prepare's files below.
       - name: Mint an opendrs-bot token
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ vars.OPENDRS_APP_CLIENT_ID }}
           private-key: ${{ secrets.OPENDRS_APP_PRIVATE_KEY }}
