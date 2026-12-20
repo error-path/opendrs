@@ -50,7 +50,7 @@ jobs:
         with:
           fetch-depth: 0   # the score reads past commits and authors
           persist-credentials: false   # keep the token out of .git/config
-      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
+      - uses: error-path/opendrs@70d3c9b72360269a05715d53aa490770773134bd # v0.8.2
 ```
 {% endraw %}
 
@@ -116,7 +116,7 @@ access can add a label.
 
 {% raw %}
 ```yaml
-      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
+      - uses: error-path/opendrs@70d3c9b72360269a05715d53aa490770773134bd # v0.8.2
         id: opendrs
       - if: steps.opendrs.outputs.approved == 'true' && steps.opendrs.outputs.captain == 'quick'
         env: { GH_TOKEN: "${{ github.token }}", PR: "${{ github.event.pull_request.number }}" }
@@ -205,7 +205,7 @@ one more condition, approve only when both agree, in the same job after the open
 
 {% raw %}
 ```yaml
-      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
+      - uses: error-path/opendrs@70d3c9b72360269a05715d53aa490770773134bd # v0.8.2
         id: opendrs
         with:
           sample-salt: ${{ secrets.OPENDRS_SAMPLE_SALT }}

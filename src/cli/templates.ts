@@ -365,7 +365,7 @@ jobs:
         with:
           fetch-depth: 0   # full history: the score uses past commits and authors
           persist-credentials: false   # keep the token out of .git/config
-      - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
+      - uses: error-path/opendrs@70d3c9b72360269a05715d53aa490770773134bd # v0.8.2
         id: opendrs
         # with:
         #   llm-api-key: \${{ secrets.ANTHROPIC_API_KEY }}   # only used when llm.enabled
