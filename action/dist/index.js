@@ -33476,7 +33476,7 @@ var SIGNAL_PROVIDERS = [
 ];
 
 // src/version.ts
-var VERSION = "0.8.1";
+var VERSION = "0.8.2";
 
 // src/engine.ts
 async function loadModel(repoDir, config2) {
