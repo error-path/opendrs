@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { git } from "../../src/git/exec.js";
+import { git, setGitEnvironment } from "../../src/git/exec.js";
 import { makeRepo, type TestRepo } from "../helpers/repo.js";
 
 describe("git()", () => {
@@ -19,5 +19,22 @@ describe("git()", () => {
     repo = makeRepo();
     repo.commit({ "a.ts": "1\n" }, "init");
     await expect(git(repo.dir, ["log", "--not-a-real-flag"])).rejects.toThrow(/^git log failed:/);
+  });
+});
+
+describe("setGitEnvironment()", () => {
+  let repo: TestRepo;
+  afterEach(() => {
+    setGitEnvironment(undefined);
+    repo?.cleanup();
+  });
+
+  it("adds its variables to every later git call, until it is cleared", async () => {
+    repo = makeRepo();
+    repo.commit({ "a.ts": "1\n" }, "init");
+    setGitEnvironment({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "opendrs.test", GIT_CONFIG_VALUE_0: "yes" });
+    expect(await git(repo.dir, ["config", "--get", "opendrs.test"])).toBe("yes\n");
+    setGitEnvironment(undefined);
+    await expect(git(repo.dir, ["config", "--get", "opendrs.test"])).rejects.toThrow(/^git config failed/);
   });
 });

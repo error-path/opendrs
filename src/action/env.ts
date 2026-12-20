@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { OpendrsError } from "../domain/types.js";
+import { setGitEnvironment } from "../git/exec.js";
 import { restrictToForkComment, runForkComment, runForkFailure } from "./fork-comment.js";
 import { restrictToForkScore, runScoreOnly } from "./fork-score.js";
+import { gitAuthEnvironment, gitCredentials } from "./git-auth.js";
 import { GitHubClient } from "./github.js";
 import { runAction, type ActionInputs, type NotifyChanges } from "./run.js";
 import { runSweep, SWEEP_EVENTS } from "./sweep.js";
@@ -80,6 +82,13 @@ export async function runFromEnv(env: NodeJS.ProcessEnv, write?: (s: string) => 
     const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
     const client = new GitHubClient({ token: inputs.token, apiUrl, graphqlUrl: env.GITHUB_GRAPHQL_URL ?? `${apiUrl}/graphql`, owner, repo });
     const repoDir = env.GITHUB_WORKSPACE ?? process.cwd();
+    if (mode === "full") {
+      // The drift check and the sweep fetch with git; this lets them work without credentials
+      // stored in the checkout (persist-credentials: false), also in a private repository. The
+      // fork modes never fetch, so they get no git credentials.
+      (write ?? ((text: string) => void process.stdout.write(text)))(`::add-mask::${gitCredentials(inputs.token)}\n`);
+      setGitEnvironment(gitAuthEnvironment(env, inputs.token));
+    }
     if (mode === "score-only") {
       await runScoreOnly({ repoDir, event, repository: `${owner}/${repo}`, client: restrictToForkScore(client), io });
       return 0;

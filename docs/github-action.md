@@ -44,11 +44,13 @@ this page; Dependabot can keep the pins current. `@v0` also works, but it is a m
 follows the latest 0.x release, so whoever can move it decides what runs with your token: pin a
 commit for any workflow that approves or merges.
 
-`persist-credentials: false` keeps the job's token out of `.git/config`. opendrs calls the GitHub
-API with the `github-token` input, so a PR run needs no git credentials. In a private repository
-two git fetches do: the [sweep](#deferred-review-and-landing-delay), which fetches each PR, so
-that example keeps the token; and a best-effort fetch of an earlier scored head after a force-push,
-without which the drift check is skipped with a note.
+`persist-credentials: false` keeps the job's token out of `.git/config`. opendrs needs no stored
+git credentials: it calls the GitHub API with the `github-token` input, and its own git fetches
+send that token too. Those are the drift check's fetch of an earlier scored head after a
+force-push, and the [sweep](#deferred-review-and-landing-delay)'s fetch of each PR, so both work
+in a private repository. Releases up to 0.8.1 do not send the token with these fetches: with
+them, keep the checkout's stored credentials in a private repository, or the drift check is
+skipped after a force-push and the sweep fails.
 
 `fetch-depth: 0` is required. opendrs reads past commits (authors, earlier fixes and reverts),
 computes the merge-base of the PR, and reads the config from the base commit. With a shallow clone
@@ -468,8 +470,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          # No persist-credentials: false here: the sweep runs git fetch for each PR, which needs
-          # the token in a private repository.
+          persist-credentials: false
       - uses: error-path/opendrs@730551c18388cd5b1d7a91138d560dfdbdaf1f18 # v0.8.1
 ```
 {% endraw %}

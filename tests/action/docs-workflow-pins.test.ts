@@ -51,13 +51,11 @@ describe("workflows the docs and opendrs init teach", () => {
     }
   });
 
-  it("check out without storing the token in .git/config, except where a sweep fetches PRs with git", () => {
+  it("check out without storing the token in .git/config, which opendrs's own fetches do not need", () => {
     let checked = 0;
     for (const [name, yamlText] of sources) {
       if (!/^jobs:/m.test(yamlText)) continue;
       const workflow = parse(yamlText);
-      // A sweep runs `git fetch` for each labelled PR, which needs the token in a private repository.
-      const sweeps = "schedule" in (workflow.on ?? {});
       for (const job of Object.values<{ steps?: Array<{ uses?: string; with?: Record<string, unknown> }> }>(workflow.jobs)) {
         const steps = job.steps ?? [];
         if (!steps.some((step) => step.uses?.startsWith("error-path/opendrs@"))) continue;
@@ -66,8 +64,7 @@ describe("workflows the docs and opendrs init teach", () => {
         if (otherAction) continue;
         for (const step of steps.filter((candidate) => candidate.uses?.startsWith("actions/checkout@"))) {
           checked++;
-          if (sweeps) expect(step.with?.["persist-credentials"], name).toBeUndefined();
-          else expect(step.with?.["persist-credentials"], name).toBe(false);
+          expect(step.with?.["persist-credentials"], name).toBe(false);
         }
       }
     }
