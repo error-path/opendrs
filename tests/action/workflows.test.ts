@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { WORKFLOW_TEMPLATE } from "../../src/cli/templates.js";
+import { expectFixedCommit } from "../helpers/actions-lock.js";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const docs = read("docs/github-action.md");
@@ -180,7 +181,7 @@ describe("the opt-in fork workflow in the docs", () => {
     const pins = [...ownText.matchAll(/error-path\/opendrs@(\S+)/g)].map((match) => match[1]!);
     expect(pins).toHaveLength(3);
     expect(new Set(pins).size).toBe(1);
-    expect(pins[0]).toMatch(/^[0-9a-f]{40}$/);
+    expectFixedCommit(".github/workflows/opendrs-fork.yml", `error-path/opendrs@${pins[0]}`);
 
     const ownWorkflow = parse(ownText);
     expect(ownWorkflow.on.workflow_run.workflows).toEqual([parse(read(".github/workflows/opendrs.yml")).name]);
@@ -189,7 +190,8 @@ describe("the opt-in fork workflow in the docs", () => {
     documentedWorkflow.on.workflow_run.workflows = ownWorkflow.on.workflow_run.workflows;
     // Dependabot bumps the checkout pin here, not in the docs.
     const checkoutPin = ownWorkflow.jobs.score.steps[0].uses;
-    expect(checkoutPin).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
+    expect(checkoutPin).toMatch(/^actions\/checkout@/);
+    expectFixedCommit(".github/workflows/opendrs-fork.yml", checkoutPin);
     documentedWorkflow.jobs.score.steps[0].uses = checkoutPin;
     expect(ownWorkflow).toEqual(documentedWorkflow);
   });

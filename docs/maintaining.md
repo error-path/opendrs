@@ -71,9 +71,10 @@ npm, and finishing.
    that file from the PR's base commit before running it, so a PR never runs its own copy of the pin:
    the pins PR is still scored by the previous release, and the new one applies from the next PR.
 
-   Then update the three `error-path/opendrs@` pins in `.github/workflows/opendrs-fork.yml` to the
-   new release, in a PR of your own or by merging Dependabot's if it opened one. Check that the SHA is
-   the tag's commit (`git rev-parse v0.7.2^{commit}`): no test can tell a release commit from another.
+   Then move the three `error-path/opendrs@` tags in `.github/workflows/opendrs-fork.yml` to the
+   new release and run `gh actions-lock` (see [Actions lockfile](#actions-lockfile)), in a PR of
+   your own or by merging Dependabot's if it opened one. Check that `actions.lock` records the
+   tag's commit (`git rev-parse v0.7.2^{commit}`): no test can tell a release commit from another.
 
    If a workflow cannot run, every step still works by hand: `npm run release:prepare -- 0.7.2` on
    a branch and a PR; `git tag v0.7.2 && git push origin v0.7.2` after the merge;
@@ -123,6 +124,28 @@ or `npm stage download`).
 workflow under **Actions**, choose **Run workflow** and give the release tag, such as `v0.5.2`. If
 the version is already staged, approve or reject that one instead of staging it again. Publishing
 by hand from the tag with `npm login` and `npm publish` also still works, with your 2FA code.
+
+## Actions lockfile
+
+The workflows name each action by its version tag, such as `actions/checkout@v7.0.1`, and
+`.github/workflows/actions.lock` records the commit each tag pointed to when it was locked. Actions
+runs that commit even if someone moves the tag later, and refuses to start a workflow that uses an
+action the lockfile does not list. Both were checked on a throwaway PR: with the lockfile recording
+another commit for `actions/checkout@v7.0.1`, the jobs ran that commit; with a tag the lockfile
+did not list, the run failed to start. No repository setting was needed.
+
+- **After you change a `uses:` line**, run `gh actions-lock` (the GitHub CLI extension
+  `github/gh-actions-lock`) and commit the lockfile with the change. Dependabot updates the lockfile
+  in its own Actions PRs. Never edit the lockfile by hand.
+- **Review a lockfile change like a pin change.** Actions trusts the commit it records, so a PR that
+  changes a `commit:` line changes the code that runs. Every file under `.github/` is in the default
+  `paths.block`, so opendrs always sends such a PR to a human.
+- **`opendrs.yml` stays out of the lockfile** and keeps full commit SHAs. It runs the base
+  branch's copy of `.github/actions/opendrs-release`; the lockfile would need a `$/` reference
+  there, which runs the PR's own copy, so a PR could change the code that decides whether to
+  approve it. Lock the other workflows only:
+  `gh actions-lock $(ls .github/workflows/*.yml | grep -v '/opendrs.yml$')`.
+- The scorecard action's container image has no digest, so the lockfile does not fix it.
 
 ## Docs site
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
+import { expectFixedCommit } from "../helpers/actions-lock.js";
 
 const text = readFileSync(new URL("../../.github/workflows/publish.yml", import.meta.url), "utf8");
 const wf = parse(text);
@@ -26,10 +27,10 @@ describe("npm publish workflow", () => {
     expect(job.environment).toBe("npm");
   });
 
-  it("pins every action to a full commit sha", () => {
+  it("runs every action at a fixed commit: a full SHA, or a tag locked in actions.lock", () => {
     const uses = steps.flatMap((s) => (s.uses ? [s.uses] : []));
     expect(uses.length).toBeGreaterThan(0);
-    for (const u of uses) expect(u).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
+    for (const u of uses) expectFixedCommit(".github/workflows/publish.yml", u);
   });
 
   it("checks out the tag without keeping the GitHub token", () => {
