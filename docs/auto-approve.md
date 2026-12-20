@@ -54,6 +54,11 @@ jobs:
 ```
 {% endraw %}
 
+The examples on this page pin opendrs to the latest release's commit, with the version in a
+comment; Dependabot can keep the pin current. `@v0` also works: it is a moving tag that always
+points to the latest 0.x release, so whoever can move it decides what runs with your token. Once
+opendrs approves or merges, pin a commit.
+
 Leave it like this for two to four weeks and compare the scores with what reviewers found and what
 was reverted.
 
