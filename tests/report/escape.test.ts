@@ -18,6 +18,13 @@ describe("escape helpers", () => {
     // The zero-width space untrusted() inserts after @ is added after stripping, so it survives.
     expect(untrusted("hi @octocat\u200b")).toBe("hi @\u200boctocat");
   });
+  it("strips the invisible characters that are not format characters: variation selectors and Hangul fillers", () => {
+    // GlassWorm hid code in variation selectors, which \p{Cf} does not cover.
+    expect(code("a\ufe01b\u{e0100}c\u{e01ef}d")).toBe("`abcd`");
+    expect(cell("a\u115fb\u1160c\u3164d\uffa0e")).toBe("abcde");
+    // Tag characters were already format characters; they stay stripped.
+    expect(cell("a\u{e0041}\u{e007f}b")).toBe("ab");
+  });
   it("breaks a run of three tildes in cell and code, so neither can close the brief's ~~~~ fence", () => {
     expect(code("a~~~~b")).not.toMatch(/~~~/);
     expect(cell("a~~~~b")).not.toMatch(/~~~/);

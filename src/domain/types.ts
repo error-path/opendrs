@@ -327,7 +327,7 @@ export type Decision = "auto-approve" | "deferred-review" | "waiting-ai-review" 
 /** The gate rules that can fire, by id (see policy/gate.ts). */
 export type PolicyRule =
   | "empty-diff" | "paths.block" | "unread-files" | "tests.deleted" | "content.block" | "size-cap" | "tier"
-  | "freeze" | "source" | "submodule" | "control-chars" | "llm-failed" | "llm.requireSafe"
+  | "freeze" | "source" | "submodule" | "control-chars" | "content.invisible" | "identity.unverified-bot" | "llm-failed" | "llm.requireSafe"
   | "unknowns" | "draft" | "changes-requested" | "ai-review" | "sample";
 
 export interface PolicyOutcome {

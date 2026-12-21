@@ -1,9 +1,21 @@
+import { INVISIBLE_CLASS } from "../signals/invisible.js";
+
 /**
- * Spec §7 step 1, after whitespace was collapsed (a newline is a control character too, and must
- * become a space, not vanish): control characters and every format character (bidi overrides,
- * zero-width joiners and spaces, soft hyphens, word joiners, byte-order marks) removed.
+ * Every character {@link stripInvisible} removes: control characters, every format character (bidi
+ * overrides, zero-width joiners and spaces, soft hyphens, word joiners, byte-order marks, tag
+ * characters), and the invisible characters the `content.invisible` rule flags that are not format
+ * characters (variation selectors, which GlassWorm hid code in, and Hangul fillers).
  */
-export const stripInvisible = (text: string) => text.replace(/[\p{Cf}\x00-\x1f\x7f]/gu, "");
+const INVISIBLE = new RegExp(`[\\p{Cf}\\x00-\\x1f\\x7f${INVISIBLE_CLASS}]`, "gu");
+
+/**
+ * Removes invisible characters from untrusted text (spec §7 step 1). Run it after whitespace was
+ * collapsed: a newline is a control character too, and must become a space, not vanish.
+ *
+ * @param text - The untrusted text.
+ * @returns The text without any character in {@link INVISIBLE}.
+ */
+export const stripInvisible = (text: string) => text.replace(INVISIBLE, "");
 /** A run of three tildes could close the brief's ~~~~ fence; a zero-width non-joiner breaks it, as the §7 quote pipeline does. */
 const breakTildes = (text: string) => text.replace(/~~~/g, "~~‌~");
 /** Inline text for a table cell or list item: one line, no raw HTML, links, code spans or table breakouts. */

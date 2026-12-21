@@ -429,6 +429,31 @@ describe("content.block", () => {
   });
 });
 
+describe("supplyChain", () => {
+  it("turns both rules on by default, with no allowIn paths", () => {
+    expect(defaultConfig().supplyChain).toEqual({ invisibleChars: { mode: "block", allowIn: [] }, botIdentity: "block" });
+  });
+
+  it("accepts off and allowIn globs", () => {
+    const supplyChain = { invisibleChars: { mode: "off", allowIn: ["locales/ar/**"] }, botIdentity: "off" };
+    expect(parseConfig({ supplyChain }).supplyChain).toEqual(supplyChain);
+  });
+
+  it("refuses a mode it does not have yet, such as fact", () => {
+    expect(configError({ supplyChain: { invisibleChars: { mode: "fact" } } })).toMatch(/invisibleChars/);
+    expect(configError({ supplyChain: { botIdentity: "fact" } })).toMatch(/botIdentity/);
+  });
+
+  it("refuses a misspelt key, so a rule is never left on by a typo that meant to turn it off", () => {
+    expect(configError({ supplyChain: { botIdentiy: "off" } })).toMatch(/botIdentiy/);
+    expect(configError({ supplyChain: { invisibleChars: { allowin: ["x/**"] } } })).toMatch(/allowin/);
+  });
+
+  it("refuses an allowIn glob opendrs cannot match", () => {
+    expect(configError({ supplyChain: { invisibleChars: { allowIn: ["locales/[ah]r/**"] } } })).toMatch(/glob/);
+  });
+});
+
 describe("freezes", () => {
   it("defaults to none, and a window's timezone to UTC", () => {
     expect(defaultConfig().freezes).toEqual([]);

@@ -5,7 +5,9 @@ import type { Authorship, HistoryIndex, LlmJudgement, ModelWeights, PolicyOutcom
 import { defaultConfig, type OpendrsConfig } from "../domain/config.js";
 import { featureValues, sigmoid } from "../model/logistic.js";
 import { AI_REVIEW_SIGNAL_ID } from "../signals/ai-review.js";
+import { findInvisible, formatCodePoint } from "../signals/invisible.js";
 import { countedChangedLines } from "../signals/size.js";
+import type { UnverifiedBotCommit } from "./bot-identity.js";
 import { suggestReviewers } from "./reviewers.js";
 
 export interface GateInput {
@@ -35,6 +37,11 @@ export interface GateInput {
   source?: Authorship;
   /** Shas of the PR's own commits (base..head), which dailyCap and trackRecord do not count as landed. */
   prCommits?: string[];
+  /**
+   * The PR's commits that claim a bot identity GitHub does not confirm (policy/bot-identity.ts).
+   * Only the Action can ask GitHub, so it is absent elsewhere, and the rule does not run.
+   */
+  unverifiedBotCommits?: UnverifiedBotCommit[];
 }
 
 const DAY_MS = 86_400_000;
@@ -153,6 +160,23 @@ export function decide(input: GateInput): PolicyOutcome {
   const oddPaths = diff.files.flatMap((f) => [f.path, f.oldPath ?? ""]).filter((p) => /[\u0000-\u001f\u007f]/.test(p));
   if (oddPaths.length > 0) {
     fire("human-review", `paths with control characters are never auto-approved: ${list(oddPaths.map((p) => JSON.stringify(p)))}`, "control-chars");
+  }
+  // Invisible and bidi characters hide or reorder code on screen (Trojan Source, GlassWorm), so a
+  // reviewer reading the diff cannot see what they would approve. The reason names code points, never the characters.
+  const { invisibleChars, botIdentity } = config.supplyChain;
+  if (invisibleChars.mode === "block") {
+    const hits = findInvisible(diff, invisibleChars.allowIn);
+    if (hits.length > 0) {
+      const total = hits.reduce((sum, hit) => sum + hit.count, 0);
+      const where = hits.map((hit) => `${hit.path}:${hit.line} ${formatCodePoint(hit.codePoint)}${hit.count > 1 ? ` ×${hit.count}` : ""}`);
+      fire("human-review", `invisible or bidi characters in added lines are never auto-approved (${total} ${total === 1 ? "character" : "characters"}): ${list(where)}`, "content.invisible");
+    }
+  }
+  // Anyone can name a bot as a commit's author; only GitHub can say a bot made it (tj-actions, CVE-2025-30066).
+  const unverifiedBots = input.unverifiedBotCommits ?? [];
+  if (botIdentity === "block" && unverifiedBots.length > 0) {
+    const named = unverifiedBots.map((commit) => `${commit.sha.slice(0, 7)} as ${commit.claimed} (${commit.problem})`);
+    fire("human-review", `commits that claim a bot identity GitHub does not confirm are never auto-approved: ${list(named)}`, "identity.unverified-bot");
   }
   // A moved submodule pointer pulls in code the diff does not show.
   const submodules = diff.files.filter((f) => f.submodule).map((f) => f.path);

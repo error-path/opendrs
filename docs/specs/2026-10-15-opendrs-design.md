@@ -225,7 +225,8 @@ The decision is computed in this order, and the first rule that matches wins:
    (`ChangedFile.submodule`: a side has the gitlink mode 160000) → `human-review`, because the new
    pointer pulls in code the diff does not show. Likewise a net test deletion (`tests.deleted` = 1)
    → `human-review`, because removing tests removes the evidence that a change is safe, and a
-   calibrated model may not weigh it;
+   calibrated model may not weigh it. Likewise an invisible or bidi character on an added line, or
+   a commit whose bot identity GitHub does not confirm (2026-12-21 supply-chain hard rules spec);
 3. changed lines > `maxChangedLines` → `human-review` (ignored files excluded; a binary file counts
    as one line);
 4. tier ≠ green → `human-review` (tier recorded);

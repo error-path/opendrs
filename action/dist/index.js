@@ -28671,8 +28671,86 @@ function isPublicDeclaration(path, line2) {
   return lang !== void 0 && RULES[lang](line2);
 }
 
+// src/signals/invisible.ts
+var INVISIBLE_RANGES = [
+  // Bidi controls: Arabic letter mark, LRM/RLM, embeddings and overrides, isolates.
+  [1564, 1564, "bidi"],
+  [8206, 8207, "bidi"],
+  [8234, 8238, "bidi"],
+  [8294, 8297, "bidi"],
+  // Zero-width non-joiner and joiner: needed to write Persian and Indic scripts, so allowIn can exempt them.
+  [8204, 8205, "joiner"],
+  // Zero-width space, word joiner, invisible operators and the byte-order mark.
+  [8203, 8203, "zero-width"],
+  [8288, 8292, "zero-width"],
+  [65279, 65279, "zero-width"],
+  [917504, 917631, "tag"],
+  [65024, 65039, "variation-selector"],
+  [917760, 917999, "variation-selector"],
+  [4447, 4448, "hangul-filler"],
+  [12644, 12644, "hangul-filler"],
+  [65440, 65440, "hangul-filler"]
+];
+var escapeCodePoint = (codePoint) => `\\u{${codePoint.toString(16)}}`;
+var INVISIBLE_CLASS = INVISIBLE_RANGES.map(
+  ([start, end]) => start === end ? escapeCodePoint(start) : `${escapeCodePoint(start)}-${escapeCodePoint(end)}`
+).join("");
+var ANY_INVISIBLE = new RegExp(`[${INVISIBLE_CLASS}]`, "u");
+var EMOJI = new RegExp("\\p{Emoji}", "u");
+var PICTOGRAPHIC = new RegExp("\\p{Extended_Pictographic}", "u");
+var EMOJI_MODIFIER = new RegExp("\\p{Emoji_Modifier}", "u");
+var LANGUAGE_KINDS = /* @__PURE__ */ new Set(["bidi", "joiner"]);
+function invisibleKind(codePoint) {
+  return INVISIBLE_RANGES.find(([start, end]) => codePoint >= start && codePoint <= end)?.[2];
+}
+function isEmojiPart(characters, index) {
+  const character = characters[index];
+  const previous = characters[index - 1];
+  if (previous === void 0) return false;
+  if (character === "\uFE0E" || character === "\uFE0F") return EMOJI.test(previous);
+  if (character !== "\u200D") return false;
+  const next = characters[index + 1];
+  const joinsAfterEmoji = PICTOGRAPHIC.test(previous) || previous === "\uFE0F" || EMOJI_MODIFIER.test(previous);
+  return joinsAfterEmoji && next !== void 0 && PICTOGRAPHIC.test(next);
+}
+function countInvisible(text, options) {
+  const counts = /* @__PURE__ */ new Map();
+  if (!ANY_INVISIBLE.test(text)) return counts;
+  const characters = Array.from(text);
+  characters.forEach((character, index) => {
+    const codePoint = character.codePointAt(0);
+    const kind = invisibleKind(codePoint);
+    if (kind === void 0) return;
+    if (codePoint === 65279 && options.isFileStart && index === 0) return;
+    if (options.allowLanguageMarks && LANGUAGE_KINDS.has(kind)) return;
+    if (isEmojiPart(characters, index)) return;
+    counts.set(codePoint, (counts.get(codePoint) ?? 0) + 1);
+  });
+  return counts;
+}
+function findInvisible(diff, allowIn) {
+  const hits = [];
+  for (const file2 of diff.files) {
+    if (file2.binary) continue;
+    const allowLanguageMarks = allowIn.length > 0 && matchAny(allowIn, file2.path);
+    for (const hunk of file2.hunks) {
+      for (const { kind, line: line2, text } of changedLines(hunk)) {
+        if (kind !== "+") continue;
+        for (const [codePoint, count] of countInvisible(text, { isFileStart: line2 === 1, allowLanguageMarks })) {
+          hits.push({ path: file2.path, line: line2, codePoint, count });
+        }
+      }
+    }
+  }
+  return hits;
+}
+function formatCodePoint(codePoint) {
+  return `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
+}
+
 // src/report/escape.ts
-var stripInvisible = (text) => text.replace(/[\p{Cf}\x00-\x1f\x7f]/gu, "");
+var INVISIBLE = new RegExp(`[\\p{Cf}\\x00-\\x1f\\x7f${INVISIBLE_CLASS}]`, "gu");
+var stripInvisible = (text) => text.replace(INVISIBLE, "");
 var breakTildes = (text) => text.replace(/~~~/g, "~~\u200C~");
 var cell = (text) => breakTildes(
   stripInvisible(text.replace(/\s+/g, " ")).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[\\|`[\]]/g, "\\$&").trim()
@@ -30228,7 +30306,7 @@ async function detectArchitecture(ctx, opts) {
 }
 
 // src/architecture/priority.ts
-var BLOCK_RULES = ["paths.block", "tests.deleted", "content.block"];
+var BLOCK_RULES = ["paths.block", "tests.deleted", "content.block", "content.invisible", "identity.unverified-bot"];
 function captainPriority(input2) {
   const hasStrong = input2.facts.some((f) => f.weight === "strong");
   const blockRuleFired = input2.firedRules.some((r) => BLOCK_RULES.includes(r));
@@ -30473,7 +30551,7 @@ function fill(brief, maxTokens, reserveFooter) {
 }
 
 // src/brief/human.ts
-var HUMAN_RULES = /* @__PURE__ */ new Set(["paths.block", "unread-files", "control-chars", "submodule", "tests.deleted", "content.block", "freeze", "draft", "changes-requested", "source"]);
+var HUMAN_RULES = /* @__PURE__ */ new Set(["paths.block", "unread-files", "control-chars", "content.invisible", "identity.unverified-bot", "submodule", "tests.deleted", "content.block", "freeze", "draft", "changes-requested", "source"]);
 function needsHuman(policy) {
   return (policy.rules ?? []).filter((r) => HUMAN_RULES.has(r.rule));
 }
@@ -32583,6 +32661,20 @@ var configSchema = external_exports.object({
     // JS regular expressions matched against each added line; a match is never auto-approved.
     block: external_exports.array(external_exports.string().superRefine(compiles)).default([])
   }).prefault({}),
+  /**
+   * Supply-chain hard rules (docs/specs/2026-12-21-supply-chain-hard-rules-design.md). `block` sends a PR
+   * that trips the rule to a human; `off` turns the rule off. Strict, so a misspelt key is an error.
+   */
+  supplyChain: external_exports.strictObject({
+    /** R1: invisible and bidi characters on added lines. */
+    invisibleChars: external_exports.strictObject({
+      mode: external_exports.enum(["block", "off"]).default("block"),
+      /** Files (e.g. right-to-left locale files) where bidi controls and zero-width joiners are allowed; never tag characters or variation selectors. */
+      allowIn: globs([])
+    }).prefault({}),
+    /** R7: a commit that claims to be a bot, but GitHub does not confirm it (GitHub Action only). */
+    botIdentity: external_exports.enum(["block", "off"]).default("block")
+  }).prefault({}),
   llm: external_exports.object({
     enabled: external_exports.boolean().default(false),
     provider: external_exports.enum(["anthropic", "bedrock", ...LLM_VENDOR_NAMES]).default("anthropic"),
@@ -32831,6 +32923,20 @@ function decide(input2) {
   const oddPaths = diff.files.flatMap((f) => [f.path, f.oldPath ?? ""]).filter((p) => /[\u0000-\u001f\u007f]/.test(p));
   if (oddPaths.length > 0) {
     fire("human-review", `paths with control characters are never auto-approved: ${list(oddPaths.map((p) => JSON.stringify(p)))}`, "control-chars");
+  }
+  const { invisibleChars, botIdentity } = config2.supplyChain;
+  if (invisibleChars.mode === "block") {
+    const hits = findInvisible(diff, invisibleChars.allowIn);
+    if (hits.length > 0) {
+      const total = hits.reduce((sum, hit) => sum + hit.count, 0);
+      const where = hits.map((hit) => `${hit.path}:${hit.line} ${formatCodePoint(hit.codePoint)}${hit.count > 1 ? ` \xD7${hit.count}` : ""}`);
+      fire("human-review", `invisible or bidi characters in added lines are never auto-approved (${total} ${total === 1 ? "character" : "characters"}): ${list(where)}`, "content.invisible");
+    }
+  }
+  const unverifiedBots2 = input2.unverifiedBotCommits ?? [];
+  if (botIdentity === "block" && unverifiedBots2.length > 0) {
+    const named = unverifiedBots2.map((commit) => `${commit.sha.slice(0, 7)} as ${commit.claimed} (${commit.problem})`);
+    fire("human-review", `commits that claim a bot identity GitHub does not confirm are never auto-approved: ${list(named)}`, "identity.unverified-bot");
   }
   const submodules = diff.files.filter((f) => f.submodule).map((f) => f.path);
   if (submodules.length > 0) {
@@ -33579,7 +33685,8 @@ async function scoreDiff(options) {
     llm: scoringContext.llm?.judgement,
     now: options.now,
     source,
-    prCommits: pullRequestCommits.map((commit) => commit.sha)
+    prCommits: pullRequestCommits.map((commit) => commit.sha),
+    unverifiedBotCommits: options.unverifiedBotCommits
   });
   const counted = diff.files.filter((f) => !f.ignored);
   const result = {
@@ -33881,6 +33988,70 @@ function gitAuthEnvironment(env, token) {
 import { writeFile as writeFile2 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as join5 } from "node:path";
+
+// src/git/identities.ts
+var SHA2 = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
+var FIELDS_PER_COMMIT = 5;
+async function readCommitIdentities(repoDir, baseSha, headSha) {
+  const output2 = await git(repoDir, ["log", "-z", "--no-show-signature", "--format=%H%x00%an%x00%ae%x00%cn%x00%ce", "--end-of-options", `${baseSha}..${headSha}`]);
+  const fields = output2.split("\0");
+  const identities = [];
+  for (let i = 0; i + FIELDS_PER_COMMIT <= fields.length; i += FIELDS_PER_COMMIT) {
+    const [sha = "", authorName = "", authorEmail = "", committerName = "", committerEmail = ""] = fields.slice(i, i + FIELDS_PER_COMMIT);
+    const trimmedSha = sha.trim();
+    if (SHA2.test(trimmedSha)) identities.push({ sha: trimmedSha, authorName, authorEmail, committerName, committerEmail });
+  }
+  return identities;
+}
+
+// src/policy/bot-identity.ts
+var BOT_NAME2 = /\[bot\]$/i;
+var BOT_EMAIL2 = /^(?:\d+\+)?([^@]*\[bot\])@users\.noreply\.github\.com$/i;
+var BARE_BOT_NAME = /^(dependabot|renovate)$/i;
+var WELL_FORMED_LOGIN = /^[a-z0-9][a-z0-9-]{0,38}\[bot\]$/i;
+var GITHUB_COMMITTER = "web-flow";
+function claimedBotLogins(name, email3) {
+  const claims = /* @__PURE__ */ new Set();
+  const trimmedName = name.trim();
+  if (BOT_NAME2.test(trimmedName)) claims.add(trimmedName.toLowerCase());
+  if (BARE_BOT_NAME.test(trimmedName)) claims.add(`${trimmedName.toLowerCase()}[bot]`);
+  const emailLogin = BOT_EMAIL2.exec(email3.trim())?.[1];
+  if (emailLogin !== void 0) claims.add(emailLogin.toLowerCase());
+  return [...claims];
+}
+var sameLogin2 = (login, claimed) => login !== void 0 && login.toLowerCase() === claimed;
+function findUnverifiedBotCommits(commits, github) {
+  const findings = [];
+  for (const commit of commits) {
+    const authorClaims = claimedBotLogins(commit.authorName, commit.authorEmail);
+    const committerClaims = claimedBotLogins(commit.committerName, commit.committerEmail);
+    const claims = [.../* @__PURE__ */ new Set([...authorClaims, ...committerClaims])];
+    if (claims.length === 0) continue;
+    const claimed = claims.length === 1 && WELL_FORMED_LOGIN.test(claims[0]) ? claims[0] : "a bot";
+    const problem = whyUnconfirmed(authorClaims, committerClaims, github === void 0 ? void 0 : github.get(commit.sha), github !== void 0);
+    if (problem !== void 0) findings.push({ sha: commit.sha, claimed, problem });
+  }
+  return findings;
+}
+function whyUnconfirmed(authorClaims, committerClaims, view, couldList) {
+  if (!couldList) return "the PR's commits could not be read from GitHub";
+  if (view === void 0) return "GitHub does not list it among the PR's commits";
+  if (authorClaims.length > 1 || committerClaims.length > 1) return "it names more than one bot";
+  const [authorClaim] = authorClaims;
+  const [committerClaim] = committerClaims;
+  if (authorClaim !== void 0 && !sameLogin2(view.authorLogin, authorClaim)) {
+    return view.authorLogin === void 0 ? "GitHub links its author to no account" : "GitHub links its author to another account";
+  }
+  if (committerClaim !== void 0 && !sameLogin2(view.committerLogin, committerClaim)) {
+    return view.committerLogin === void 0 ? "GitHub links its committer to no account" : "GitHub links its committer to another account";
+  }
+  if (!view.isVerified) return "GitHub has not verified its signature";
+  const bot = authorClaim ?? committerClaim;
+  if (!sameLogin2(view.committerLogin, bot) && !sameLogin2(view.committerLogin, GITHUB_COMMITTER)) {
+    return "it was committed by an account other than the bot or GitHub";
+  }
+  return void 0;
+}
 
 // src/report/markdown.ts
 var MARKER = "<!-- opendrs -->";
@@ -34346,17 +34517,33 @@ async function loadSettings(dependencies, base) {
 }
 var llmKeyEnv = (config2) => config2.llm.apiKeyEnv ?? defaultKeyEnv(config2.llm.provider);
 async function prAuthor(d, pr) {
-  const commits = await unlessForbidden(
+  const listed = await unlessForbidden(
     () => d.client.listPullCommits(pr.number),
     () => d.io.warning("Could not list the PR's commits (403): give the job `pull-requests: read`. The author's expertise counts as unknown.")
-  ) ?? [];
+  );
+  const commits = listed ?? [];
   const login = pr.user?.login;
   const theirs = commits.filter((c) => sameLogin(c.author?.login, login));
   const head = commits.at(-1);
   const verified = head !== void 0 && head.sha === pr.head.sha && theirs.includes(head);
   if (!verified) d.io.info(`The head commit's author is not verified as the PR's author${login ? ` @${login}` : ""}: expertise signals count as unknown.`);
   const emails = theirs.flatMap((c) => c.commit.author?.email ? [c.commit.author.email.toLowerCase()] : []);
-  return { verified, emails: new Set(emails) };
+  return { verified, emails: new Set(emails), commits: listed };
+}
+async function unverifiedBots(repoDir, pr, listed) {
+  const identities = await readCommitIdentities(repoDir, pr.base.sha, pr.head.sha);
+  const views = listed === void 0 ? void 0 : new Map(
+    listed.map((commit) => [
+      commit.sha,
+      {
+        sha: commit.sha,
+        authorLogin: commit.author?.login,
+        committerLogin: commit.committer?.login,
+        isVerified: commit.commit.verification?.verified === true
+      }
+    ])
+  );
+  return findUnverifiedBotCommits(identities, views);
 }
 function pickReviewerLogin(pr, reviewers) {
   const logins = reviewers.map(noreplyLogin).filter((l) => l !== void 0);
@@ -34425,6 +34612,7 @@ async function scorePullRequest(d, pr) {
   const pinned = new Map(config2.autoApprove.requireAiReview.checks.flatMap((c) => typeof c === "string" ? [] : [[c.name, c.app]]));
   const successfulChecks = checkRuns.filter((r) => !pinned.has(r.name) || pinned.get(r.name) === r.app).map((r) => r.name);
   const author = await prAuthor(d, pr);
+  const unverifiedBotCommits = config2.supplyChain.botIdentity === "off" ? [] : await unverifiedBots(d.repoDir, pr, author.commits);
   const mergeBase2 = (await git(d.repoDir, ["merge-base", pr.base.sha, pr.head.sha])).trim();
   const history = await buildHistoryIndex(d.repoDir, mergeBase2, config2);
   const viewer = await client.viewerLogin();
@@ -34449,6 +34637,7 @@ async function scorePullRequest(d, pr) {
       modelKind: model === void 0 ? "default" : "calibrated",
       history,
       authorVerified: author.verified,
+      unverifiedBotCommits,
       account: pr.user ? { login: pr.user.login, type: pr.user.type } : void 0,
       title: pr.title,
       description: pr.body ?? void 0,

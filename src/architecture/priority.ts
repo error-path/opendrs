@@ -1,7 +1,7 @@
 import type { ArchitectureFact, CaptainPriority, PolicyRule, Tier } from "../domain/types.js";
 
 /** Gate rules that stand in for a hard-block-worthy decision, regardless of tier (spec §7.1). */
-const BLOCK_RULES: readonly PolicyRule[] = ["paths.block", "tests.deleted", "content.block"];
+const BLOCK_RULES: readonly PolicyRule[] = ["paths.block", "tests.deleted", "content.block", "content.invisible", "identity.unverified-bot"];
 
 /** Spec §7.1, first match wins. `criticalTouched`: a changed file matches paths.critical. */
 export function captainPriority(input: { tier: Tier; facts: ArchitectureFact[]; firedRules: PolicyRule[]; criticalTouched: boolean }): CaptainPriority {

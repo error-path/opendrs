@@ -243,7 +243,7 @@ What the PR picked up after opendrs first scored it. This runs in the Action onl
 
 | Priority | When (first match wins) |
 |---|---|
-| `careful` | tier red; or tier yellow with at least one strong fact; or the policy rule `paths.block`, `tests.deleted` or `content.block` fired; or a changed file matches `paths.critical` |
+| `careful` | tier red; or tier yellow with at least one strong fact; or the policy rule `paths.block`, `tests.deleted`, `content.block`, `content.invisible` or `identity.unverified-bot` fired; or a changed file matches `paths.critical` |
 | `standard` | tier yellow; or tier green with at least one strong fact |
 | `quick` | everything else (tier green, no strong fact, no such rule) |
 

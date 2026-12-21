@@ -29,7 +29,7 @@ describe("captainPriority", () => {
     expect(priority("green", [infoFact])).toBe("quick");
   });
 
-  it.each(["paths.block", "tests.deleted", "content.block"] as const)("is careful for tier green when %s fired", (rule) => {
+  it.each(["paths.block", "tests.deleted", "content.block", "content.invisible", "identity.unverified-bot"] as const)("is careful for tier green when %s fired", (rule) => {
     expect(priority("green", [], [rule])).toBe("careful");
   });
 

@@ -31,7 +31,7 @@ as they are.
 
 | Priority | When (first match wins) |
 |---|---|
-| **Careful review** | tier red; or tier yellow with at least one strong fact; or a hard policy rule fired (`paths.block`, `tests.deleted`, `content.block`); or a changed file matches `paths.critical` |
+| **Careful review** | tier red; or tier yellow with at least one strong fact; or a hard policy rule fired (`paths.block`, `tests.deleted`, `content.block`, `content.invisible`, `identity.unverified-bot`); or a changed file matches `paths.critical` |
 | **Standard review** | tier yellow; or tier green with at least one strong fact |
 | **Quick confirm** | everything else: tier green, no strong fact, none of the rules above fired |
 

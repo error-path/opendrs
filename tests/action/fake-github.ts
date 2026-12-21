@@ -25,7 +25,8 @@ export interface FakeReview {
 export interface FakeCommit {
   sha: string;
   author: { login: string } | null;
-  commit: { author: { email: string } };
+  committer?: { login: string } | null;
+  commit: { author: { email: string }; verification?: { verified: boolean } };
 }
 
 /** How the real GITHUB_TOKEN appears on REST reviews and comments. */

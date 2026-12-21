@@ -73,10 +73,12 @@ export function isSelf(user: GitHubUser | null, viewer: string | undefined): boo
 }
 
 /** An entry of GET /pulls/{n}/commits. `author` is GitHub's verified email-to-account mapping. */
+/** One entry of `GET /pulls/{n}/commits`: `author` and `committer` are the accounts GitHub links the commit's emails to. */
 export interface PullCommit {
   sha: string;
   author: { login: string } | null;
-  commit: { author: { email: string } | null };
+  committer?: { login: string } | null;
+  commit: { author: { email: string } | null; verification?: { verified: boolean } | null };
 }
 
 export type MergeMethod = "MERGE" | "SQUASH" | "REBASE";

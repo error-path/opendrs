@@ -252,6 +252,7 @@ These are `PolicyOutcome.rules` entries whose rule is one of:
 - `paths.block`;
 - `unread-files`, covering ignored or binary files;
 - `control-chars`, for paths containing control characters;
+- `content.invisible` and `identity.unverified-bot` (supply-chain hard rules spec, 2026-12-21);
 - `submodule`;
 - `tests.deleted`;
 - `content.block`;

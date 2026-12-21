@@ -647,8 +647,8 @@ The score can differ from the one a branch of your own repository would get, bec
 works from less:
 
 - no LLM judge and no review brief, even when `llm.enabled` is true;
-- the PR's commits are not read, so author expertise counts as unknown and the source (human, bot
-  or agent) comes from the account type alone;
+- the PR's commits are not read, so author expertise counts as unknown, the source (human, bot
+  or agent) comes from the account type alone, and the `identity.unverified-bot` rule does not run;
 - a file for which GitHub sends no patch and no changed lines (binary, or a rename without changes)
   counts as binary;
 - a file with changed lines but no readable patch (GitHub leaves out the patch of a very large

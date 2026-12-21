@@ -34,7 +34,7 @@ describe("needsHuman", () => {
   });
 
   it("keeps every hard rule the spec lists", () => {
-    const hard = ["paths.block", "unread-files", "control-chars", "submodule", "tests.deleted", "content.block", "freeze", "draft", "changes-requested", "source"] as const;
+    const hard = ["paths.block", "unread-files", "control-chars", "content.invisible", "identity.unverified-bot", "submodule", "tests.deleted", "content.block", "freeze", "draft", "changes-requested", "source"] as const;
     const out = needsHuman(policy(hard.map((rule) => ({ rule, reason: rule }))));
     expect(out.map((r) => r.rule)).toEqual([...hard]);
   });
