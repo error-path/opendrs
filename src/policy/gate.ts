@@ -5,7 +5,7 @@ import type { Authorship, HistoryIndex, LlmJudgement, ModelWeights, PolicyOutcom
 import { defaultConfig, type OpendrsConfig } from "../domain/config.js";
 import { featureValues, sigmoid } from "../model/logistic.js";
 import { AI_REVIEW_SIGNAL_ID } from "../signals/ai-review.js";
-import { findInvisible, formatCodePoint } from "../signals/invisible.js";
+import { findInvisible, formatCodePoint, showInvisible } from "../signals/invisible.js";
 import { countedChangedLines } from "../signals/size.js";
 import type { UnverifiedBotCommit } from "./bot-identity.js";
 import { suggestReviewers } from "./reviewers.js";
@@ -168,7 +168,7 @@ export function decide(input: GateInput): PolicyOutcome {
     const hits = findInvisible(diff, invisibleChars.allowIn);
     if (hits.length > 0) {
       const total = hits.reduce((sum, hit) => sum + hit.count, 0);
-      const where = hits.map((hit) => `${hit.path}:${hit.line} ${formatCodePoint(hit.codePoint)}${hit.count > 1 ? ` ×${hit.count}` : ""}`);
+      const where = hits.map((hit) => `${showInvisible(hit.path)}:${hit.line} ${formatCodePoint(hit.codePoint)}${hit.count > 1 ? ` ×${hit.count}` : ""}`);
       fire("human-review", `invisible or bidi characters in added lines are never auto-approved (${total} ${total === 1 ? "character" : "characters"}): ${list(where)}`, "content.invisible");
     }
   }

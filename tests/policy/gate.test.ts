@@ -277,6 +277,13 @@ describe("decide: content.invisible (supply-chain rule R1)", () => {
     expect(reason).not.toMatch(/[\u{e0100}\u202e\u2066\u200b]/u);
   });
 
+  it("shows an invisible character in the file's own path as its code point, never as the character", () => {
+    const f = withHunks("src/a\u202e.ts", hunk(1, ["+x\u200b"]));
+    const reason = decide(input({ files: [f] })).rules!.find((r) => r.rule === "content.invisible")!.reason;
+    expect(reason).toContain("src/a<U+202E>.ts:1 U+200B");
+    expect(reason).not.toContain("\u202e");
+  });
+
   it("does not fire on removed lines, emoji, or a byte-order mark at the start of a file", () => {
     const f = withHunks("README.md", hunk(1, ["+\ufeff# Title \u2764\ufe0f \u{1f469}\u200d\u{1f4bb}", "-gone\u200b"]));
     expect(decide(input({ files: [f] })).decision).toBe("auto-approve");

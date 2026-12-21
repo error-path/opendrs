@@ -28696,6 +28696,7 @@ var INVISIBLE_CLASS = INVISIBLE_RANGES.map(
   ([start, end]) => start === end ? escapeCodePoint(start) : `${escapeCodePoint(start)}-${escapeCodePoint(end)}`
 ).join("");
 var ANY_INVISIBLE = new RegExp(`[${INVISIBLE_CLASS}]`, "u");
+var EVERY_INVISIBLE = new RegExp(`[${INVISIBLE_CLASS}]`, "gu");
 var EMOJI = new RegExp("\\p{Emoji}", "u");
 var PICTOGRAPHIC = new RegExp("\\p{Extended_Pictographic}", "u");
 var EMOJI_MODIFIER = new RegExp("\\p{Emoji_Modifier}", "u");
@@ -28710,8 +28711,11 @@ function isEmojiPart(characters, index) {
   if (character === "\uFE0E" || character === "\uFE0F") return EMOJI.test(previous);
   if (character !== "\u200D") return false;
   const next = characters[index + 1];
-  const joinsAfterEmoji = PICTOGRAPHIC.test(previous) || previous === "\uFE0F" || EMOJI_MODIFIER.test(previous);
-  return joinsAfterEmoji && next !== void 0 && PICTOGRAPHIC.test(next);
+  if (next === void 0 || !PICTOGRAPHIC.test(next)) return false;
+  let baseIndex = index - 1;
+  while (baseIndex >= 0 && (characters[baseIndex] === "\uFE0F" || EMOJI_MODIFIER.test(characters[baseIndex]))) baseIndex--;
+  const base = characters[baseIndex];
+  return base !== void 0 && PICTOGRAPHIC.test(base);
 }
 function countInvisible(text, options) {
   const counts = /* @__PURE__ */ new Map();
@@ -28743,6 +28747,9 @@ function findInvisible(diff, allowIn) {
     }
   }
   return hits;
+}
+function showInvisible(text) {
+  return text.replace(EVERY_INVISIBLE, (character) => `<${formatCodePoint(character.codePointAt(0))}>`);
 }
 function formatCodePoint(codePoint) {
   return `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -32929,7 +32936,7 @@ function decide(input2) {
     const hits = findInvisible(diff, invisibleChars.allowIn);
     if (hits.length > 0) {
       const total = hits.reduce((sum, hit) => sum + hit.count, 0);
-      const where = hits.map((hit) => `${hit.path}:${hit.line} ${formatCodePoint(hit.codePoint)}${hit.count > 1 ? ` \xD7${hit.count}` : ""}`);
+      const where = hits.map((hit) => `${showInvisible(hit.path)}:${hit.line} ${formatCodePoint(hit.codePoint)}${hit.count > 1 ? ` \xD7${hit.count}` : ""}`);
       fire("human-review", `invisible or bidi characters in added lines are never auto-approved (${total} ${total === 1 ? "character" : "characters"}): ${list(where)}`, "content.invisible");
     }
   }

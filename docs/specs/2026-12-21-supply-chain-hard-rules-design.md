@@ -22,7 +22,9 @@ Both are hard rules in `decide()` step 1b, next to `control-chars`: they send th
 
 ## 2. Configuration
 
-A new `supplyChain` section, read from the base commit like the rest of `.opendrs.yml`. It is a
+A new `supplyChain` section, read like the rest of `.opendrs.yml`: by default the Action reads it
+from the base commit; with `base-config: false` it reads it from the PR's checkout (a PR that changes
+`.opendrs.yml` is still never auto-approved), and the CLI and MCP server read the working tree. It is a
 strict object: a misspelt key is an error, so a typo cannot leave a rule on that a user meant to
 turn off.
 
@@ -48,7 +50,8 @@ a config that says `fact` fails, rather than silently blocking or doing nothing.
 - **Always allowed**, because ordinary text needs them:
   - U+FE0E or U+FE0F right after an emoji code point (`\p{Emoji}`, which includes keycap digits);
   - U+200D between two pictographs (`\p{Extended_Pictographic}`), where the first may be followed by
-    U+FE0F or a skin-tone modifier: emoji ZWJ sequences such as a family or a profession;
+    U+FE0F or a skin-tone modifier: emoji ZWJ sequences such as a family or a profession. A keycap
+    digit or a lone modifier before the joiner is no pictograph, so that joiner is flagged;
   - U+FEFF as the first character of line 1 (a byte-order mark).
 - **`allowIn`.** Globs of files where bidi controls and U+200C/U+200D are allowed. The proposal
   exempted bidi controls only; the joiners are added because Persian and Indic scripts cannot be
@@ -58,8 +61,12 @@ a config that says `fact` fails, rather than silently blocking or doing nothing.
 - **Evidence.** `file:line U+XXXX ×count`, at most three locations plus a count of the rest, and the
   total number of characters. The characters themselves are never echoed.
 - **Output filter.** `stripInvisible` in `src/report/escape.ts` removes `\p{Cf}`, C0 controls, DEL
-  and the same table, so opendrs's own comment and brief cannot carry these characters either. Before,
-  variation selectors and Hangul fillers passed through: they are not format characters.
+  and the same table from the untrusted text it is given. Before, variation selectors and Hangul
+  fillers passed through: they are not format characters. The escaping that runs after it adds two
+  characters of its own on purpose: a zero-width space after `@` (so a quoted name cannot mention
+  anyone) and a zero-width non-joiner inside `~~~` and `<!--`.
+- **Paths in the reason.** A flagged character in the file's own path is written as `<U+XXXX>`, not
+  removed, so two paths that differ by one character stay distinct.
 - **Not in this change.** The proposal's softer check for mixed-script identifiers (a fact, not a
   block) needs the fact mode, so it is left for later.
 

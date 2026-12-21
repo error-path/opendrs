@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChangedFile, DiffInfo } from "../../src/domain/types.js";
-import { countInvisible, findInvisible, formatCodePoint, invisibleKind } from "../../src/signals/invisible.js";
+import { countInvisible, findInvisible, formatCodePoint, invisibleKind, showInvisible } from "../../src/signals/invisible.js";
 
 // Every invisible character in this file is written as an escape, so the file itself holds none.
 const anywhere = { isFileStart: false, allowLanguageMarks: false };
@@ -79,6 +79,14 @@ describe("countInvisible", () => {
     expect(counted("\u{1f469}\u200d\u{1f4bb} \u{1f3f3}\ufe0f\u200d\u{1f308} \u{1f9d1}\u{1f3fd}\u200d\u{1f4bb}")).toEqual([]);
   });
 
+  it("flags a zero-width joiner after a keycap digit or a lone skin-tone modifier, which are no pictograph", () => {
+    expect(counted("1\ufe0f\u200d\u{1f4bb}")).toEqual([[0x200d, 1]]);
+    expect(counted("a\u{1f3fd}\u200d\u{1f4bb}")).toEqual([[0x200d, 1]]);
+    expect(counted("\u{1f3fd}\u200d\u{1f4bb}")).toEqual([[0x200d, 1]]);
+    // A kiss sequence joins through a heart with a presentation selector: still allowed.
+    expect(counted("\u{1f469}\u200d\u2764\ufe0f\u200d\u{1f468}")).toEqual([]);
+  });
+
   it("flags a zero-width joiner between ordinary characters, or at the end of an emoji", () => {
     expect(counted("a\u200db")).toEqual([[0x200d, 1]]);
     expect(counted("1\u200d2")).toEqual([[0x200d, 1]]);
@@ -144,5 +152,13 @@ describe("formatCodePoint", () => {
     expect(formatCodePoint(0x61c)).toBe("U+061C");
     expect(formatCodePoint(0x200b)).toBe("U+200B");
     expect(formatCodePoint(0xe0100)).toBe("U+E0100");
+  });
+});
+
+describe("showInvisible", () => {
+  it("writes each flagged character as its code point, so distinct paths stay distinct", () => {
+    expect(showInvisible("src/a\u202e.ts")).toBe("src/a<U+202E>.ts");
+    expect(showInvisible("a\u200b\u{e0100}b")).toBe("a<U+200B><U+E0100>b");
+    expect(showInvisible("src/plain.ts")).toBe("src/plain.ts");
   });
 });

@@ -42,6 +42,7 @@ export const INVISIBLE_CLASS = INVISIBLE_RANGES.map(([start, end]) =>
 ).join("");
 
 const ANY_INVISIBLE = new RegExp(`[${INVISIBLE_CLASS}]`, "u");
+const EVERY_INVISIBLE = new RegExp(`[${INVISIBLE_CLASS}]`, "gu");
 const EMOJI = /\p{Emoji}/u;
 const PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
 const EMOJI_MODIFIER = /\p{Emoji_Modifier}/u;
@@ -64,7 +65,8 @@ export function invisibleKind(codePoint: number): InvisibleKind | undefined {
  * @param characters - The line, split into code points.
  * @param index - The position of the invisible character in `characters`.
  * @returns True for a text or emoji presentation selector (U+FE0E, U+FE0F) right after an emoji, and
- * for a zero-width joiner between two pictographs (a ZWJ sequence such as a family emoji).
+ * for a zero-width joiner between two pictographs (a ZWJ sequence such as a family emoji), where the
+ * first pictograph may carry an emoji presentation selector or a skin-tone modifier.
  */
 function isEmojiPart(characters: readonly string[], index: number): boolean {
   const character = characters[index]!;
@@ -73,8 +75,13 @@ function isEmojiPart(characters: readonly string[], index: number): boolean {
   if (character === "\ufe0e" || character === "\ufe0f") return EMOJI.test(previous);
   if (character !== "\u200d") return false;
   const next = characters[index + 1];
-  const joinsAfterEmoji = PICTOGRAPHIC.test(previous) || previous === "\ufe0f" || EMOJI_MODIFIER.test(previous);
-  return joinsAfterEmoji && next !== undefined && PICTOGRAPHIC.test(next);
+  if (next === undefined || !PICTOGRAPHIC.test(next)) return false;
+  // A selector or a skin-tone modifier only counts when a pictograph comes before it: a keycap digit
+  // (1 + U+FE0F) or a lone modifier is no pictograph to join.
+  let baseIndex = index - 1;
+  while (baseIndex >= 0 && (characters[baseIndex] === "\ufe0f" || EMOJI_MODIFIER.test(characters[baseIndex]!))) baseIndex--;
+  const base = characters[baseIndex];
+  return base !== undefined && PICTOGRAPHIC.test(base);
 }
 
 /**
@@ -138,6 +145,17 @@ export function findInvisible(diff: DiffInfo, allowIn: readonly string[]): Invis
     }
   }
   return hits;
+}
+
+/**
+ * Writes text, such as a file path, with every character the rule flags shown as `<U+XXXX>`. The
+ * characters are replaced rather than removed, so two paths that differ only by one stay distinct.
+ *
+ * @param text - The text to show.
+ * @returns The text, safe to put in a reason.
+ */
+export function showInvisible(text: string): string {
+  return text.replace(EVERY_INVISIBLE, (character) => `<${formatCodePoint(character.codePointAt(0)!)}>`);
 }
 
 /**
