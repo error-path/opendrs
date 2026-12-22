@@ -31693,7 +31693,9 @@ function shortenWhy(fact) {
 }
 async function buildCaptain(result, ctx, opts) {
   const { facts, notes } = await detectArchitecture(ctx, { firstHead: opts.firstHead, firstRun: opts.firstRun });
-  const criticalTouched = ctx.diff.files.some((f) => matchAny(ctx.config.paths.critical, f.path));
+  const criticalTouched = ctx.diff.files.some(
+    (file2) => [file2.path, file2.oldPath].some((filePath) => filePath !== void 0 && matchAny(ctx.config.paths.critical, filePath, { ignoreCase: true }))
+  );
   const firedRules = (result.policy.rules ?? []).map((r) => r.rule);
   const priority = captainPriority({ tier: result.tier, facts, firedRules, criticalTouched });
   const why = facts.slice(0, 2).map((f) => shortenWhy(f));
