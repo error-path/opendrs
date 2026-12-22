@@ -170,6 +170,7 @@ describe("createLlmProvider", () => {
       ["deepseek", "json_object"],
       ["gemini", "json_schema"],
       ["lunomi", "json_schema"],
+      ["hopscotch", "json_schema"],
     ])("%s asks for %s", async (provider, type) => {
       const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ choices: [{ message: { content: "{}" } }] }));
       vi.stubGlobal("fetch", fetchMock);
