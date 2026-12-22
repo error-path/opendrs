@@ -2,6 +2,12 @@
 
 All notable changes to opendrs. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- Select Hopscotch with `llm.provider: hopscotch` and `HOPSCOTCH_API_KEY`.
+
 ## 0.8.2 - 2026-12-20
 
 ### Changed
