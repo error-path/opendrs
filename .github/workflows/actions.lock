@@ -11,7 +11,7 @@ workflows:
         - 'github/codeql-action@v4.39.7'
     '.github/workflows/opendrs-fork.yml':
         - 'actions/checkout@v7.0.1'
-        - 'error-path/opendrs@v0.8.1'
+        - 'error-path/opendrs@v0.8.2'
     '.github/workflows/pages.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/configure-pages@v6.0.0'
@@ -87,9 +87,9 @@ dependencies:
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
-    'error-path/opendrs@v0.8.1':
-        ref: 'v0.8.1'
-        commit: 'sha1-730551c18388cd5b1d7a91138d560dfdbdaf1f18'
+    'error-path/opendrs@v0.8.2':
+        ref: 'v0.8.2'
+        commit: 'sha1-70d3c9b72360269a05715d53aa490770773134bd'
         owner_id: 95665869
         repo_id: 1420918002
     'github/codeql-action@v4.39.7':
