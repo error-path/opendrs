@@ -88,6 +88,7 @@ you need the same behaviour over time.
 | novita | `deepseek/deepseek-v4.1-flash` |
 | lunomi | `qwen4-35b-a3b-uncensored-nothink` |
 | hopscotch | `z-ai/glm-5.3` |
+| trustedrouter | `deepseek/deepseek-v4-flash` |
 | baseten | `zai-org/GLM-5.3` |
 
 | provider | Endpoint | Key variable | Notes |
@@ -115,6 +116,7 @@ you need the same behaviour over time.
 | novita | `https://api.novita.ai/openai/v1` | `NOVITA_API_KEY` |  |
 | lunomi | `https://api.lunomi.io/v1` | `LUNOMI_API_KEY` | [Chat API](https://lunomi.io/docs#openai), direct-answer default |
 | hopscotch | `https://api.hopscotchlabs.ai/v1` | `HOPSCOTCH_API_KEY` | [router docs](https://docs.hopscotchlabs.ai/integrations/overview), model ids are `provider/model` |
+| trustedrouter | `https://api.trustedrouter.com/v1` | `TRUSTEDROUTER_API_KEY` | [docs](https://trustedrouter.com/docs?utm_source=opendrs), any id from the [public model list](https://api.trustedrouter.com/v1/models); requests carry `X-Title: opendrs` |
 | baseten | `https://inference.baseten.co/v1` | `BASETEN_API_KEY` |  |
 | vercel | `https://ai-gateway.vercel.sh/v1` | `AI_GATEWAY_API_KEY` |  |
 | litellm | `http://localhost:4000` | `LITELLM_API_KEY` | local proxy, key optional |

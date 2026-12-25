@@ -7,6 +7,7 @@ All notable changes to opendrs. Versions follow [Semantic Versioning](https://se
 ### Added
 
 - Select Hopscotch with `llm.provider: hopscotch` and `HOPSCOTCH_API_KEY`.
+- Select TrustedRouter with `llm.provider: trustedrouter` and `TRUSTEDROUTER_API_KEY`.
 
 ## 0.8.2 - 2026-12-20
 

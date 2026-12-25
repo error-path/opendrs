@@ -21,6 +21,8 @@ export interface ChatCompletionsOptions {
   model: string;
   /** Sent as a bearer token. Omit for a local server. */
   apiKey?: string;
+  /** Extra headers for every request, such as the app title. */
+  headers?: Readonly<Record<string, string>>;
   /** What to send as `response_format`. Defaults to `json_schema`. */
   structuredOutput?: StructuredOutputMode;
   /** How long one request may take. Defaults to the HTTP client's limit; local models need longer. */
@@ -40,7 +42,7 @@ const REJECTS_JSON_SCHEMA = /response.?format|json.?schema|structured.?output/i;
  */
 export function createChatCompletionsProvider(opts: ChatCompletionsOptions): LlmProvider {
   const url = endpointUrl(opts.baseUrl, "/chat/completions");
-  const auth: Record<string, string> = opts.apiKey ? { authorization: `Bearer ${opts.apiKey}` } : {};
+  const headers: Record<string, string> = { ...opts.headers, ...(opts.apiKey ? { authorization: `Bearer ${opts.apiKey}` } : {}) };
 
   // What this model has been seen to accept, kept so the verification pass doesn't repeat a rejected request.
   let sendsTemperature = true;
@@ -50,7 +52,7 @@ export function createChatCompletionsProvider(opts: ChatCompletionsOptions): Llm
     postJson(
       "OpenAI-compatible API",
       url,
-      auth,
+      headers,
       {
         model: opts.model,
         ...(sendsTemperature ? { temperature: 0 } : {}),
