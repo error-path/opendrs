@@ -32095,6 +32095,7 @@ var LLM_VENDORS = {
   lunomi: { baseUrl: "https://api.lunomi.io/v1", keyEnv: "LUNOMI_API_KEY", defaultModel: "qwen4-35b-a3b-uncensored-nothink" },
   hopscotch: { baseUrl: "https://api.hopscotchlabs.ai/v1", keyEnv: "HOPSCOTCH_API_KEY", defaultModel: "z-ai/glm-5.3" },
   trustedrouter: { baseUrl: "https://api.trustedrouter.com/v1", keyEnv: "TRUSTEDROUTER_API_KEY", defaultModel: "deepseek/deepseek-v4-flash", headers: { "x-title": "opendrs" } },
+  martllm: { baseUrl: "https://api.martllm.com/v1", keyEnv: "MARTLLM_API_KEY", defaultModel: "deepseek/deepseek-v4-flash" },
   baseten: { baseUrl: "https://inference.baseten.co/v1", keyEnv: "BASETEN_API_KEY", defaultModel: "zai-org/GLM-5.3" },
   vercel: { baseUrl: "https://ai-gateway.vercel.sh/v1", keyEnv: "AI_GATEWAY_API_KEY" },
   litellm: { baseUrl: "http://localhost:4000", keyEnv: "LITELLM_API_KEY" },
