@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { stringify } from "yaml";
 import { runFromEnv } from "../../src/action/env.js";
 import { isBlobContent } from "../../src/action/fork-diff.js";
-import { FORK_SCORE_CLIENT_METHODS, FORK_SCORE_LIMITS, restrictToForkScore, runScoreOnly } from "../../src/action/fork-score.js";
+import { FORK_HUMAN_REVIEW_REASON, FORK_SCORE_CLIENT_METHODS, FORK_SCORE_LIMITS, restrictToForkScore, runScoreOnly } from "../../src/action/fork-score.js";
 import { MAX_COMMENT_PAGES, MAX_PULL_REQUEST_LISTING_PAGES, type ForkScoreLimits } from "../../src/action/fork-limits.js";
 import { OpendrsError } from "../../src/domain/types.js";
 import { FORK_COMMENT_MARKER } from "../../src/report/fork-comment.js";
@@ -275,6 +275,21 @@ function expectSafeResult(run: Awaited<ReturnType<typeof runScoreJob>>, fixture:
   return result;
 }
 
+/** Scores the fixture's commits from git with the inputs score-only mode uses, its brief and its human-review reason included. */
+const scoreFromGit = (fixture: Fixture) =>
+  scoreDiff({
+    repoDir: fixture.origin.dir,
+    base: fixture.baseSha,
+    head: fixture.headSha,
+    config: defaultConfig(),
+    llm: null,
+    authorVerified: false,
+    pullRequestCommits: [],
+    account: { login: "mallory", type: "User" },
+    brief: { maxTokens: defaultConfig().brief.maxTokens, llm: false, headInCheckout: false },
+    humanReviewReason: FORK_HUMAN_REVIEW_REASON,
+  });
+
 const changeOneFile = (origin: TestRepo) => origin.commit({ "src/a.ts": "export const a = 2;\nexport const b = a > 1 ? 3 : 4;\nif (a && b) console.log(a);\n" }, "change a");
 
 describe("score-only mode", () => {
@@ -287,7 +302,8 @@ describe("score-only mode", () => {
     expect(result.score).toBeGreaterThan(0);
     expect(result.score).toBeLessThan(1);
     expect(result.counts).toMatchObject({ files: 1, added: 3, deleted: 1 });
-    expect(Object.keys(result).sort()).toEqual(["counts", "head", "model", "opendrs", "schemaVersion", "score", "signals", "status", "tier"]);
+    expect(Object.keys(result).sort()).toEqual(["base", "brief", "counts", "head", "model", "opendrs", "policy", "schemaVersion", "score", "signals", "source", "status", "tier", "unknowns"]);
+    expect(result.policy[0]).toStrictEqual({ why: { wording: FORK_HUMAN_REVIEW_REASON, numbers: [] } });
     expect(run.summary).toContain("fork pull request");
     // The branch name a fork chose goes to GitHub URL-encoded, and nowhere else.
     expect(fixture.api.requests[0]!.url).toBe(`${API}/repos/o/r/pulls?state=open&head=${encodeURIComponent(`mallory:${HOSTILE_BRANCH}`)}&per_page=100`);
@@ -302,7 +318,7 @@ describe("score-only mode", () => {
     );
     const fromApi = expectSafeResult(await runScoreJob(fixture), fixture);
     const fromGit = buildForkResult(
-      await scoreDiff({ repoDir: fixture.origin.dir, base: fixture.baseSha, head: fixture.headSha, config: defaultConfig(), llm: null, authorVerified: false, pullRequestCommits: [], account: { login: "mallory", type: "User" } }),
+      await scoreFromGit(fixture),
     );
     expect(fromApi).toStrictEqual(fromGit);
   });
@@ -566,7 +582,7 @@ describe("score-only mode against hostile pull requests", () => {
     const result = expectSafeResult(await runScoreJob(fixture), fixture);
     // Counted as a changed file with no readable lines, exactly as the git path counts a binary.
     expect(result).toMatchObject({ status: "scored", counts: { files: 1, added: 0, deleted: 0 } });
-    const fromGit = await scoreDiff({ repoDir: fixture.origin.dir, base: fixture.baseSha, head: fixture.headSha, config: defaultConfig(), llm: null, authorVerified: false, pullRequestCommits: [], account: { login: "mallory", type: "User" } });
+    const fromGit = await scoreFromGit(fixture);
     expect(result).toStrictEqual(buildForkResult(fromGit));
     expect(fixture.api.requests.filter((request) => request.url.includes("/git/blobs/"))).toEqual([]);
   });

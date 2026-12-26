@@ -627,10 +627,15 @@ Before you commit it:
   secret.
 
 What it posts: one comment that starts with `<!-- opendrs-fork -->`, updated in place on later
-pushes, and one `risk:green`, `risk:yellow` or `risk:red` label. The comment has the score, the
-tier, the top signals with their values, the size of the diff and the commit scored. It says it is
-advisory and shows no policy decision. `comment: false` or `labels: false` on the comment job turns
-one of them off.
+pushes, and one `risk:green`, `risk:yellow` or `risk:red` label. The comment has the layout of the
+main comment: the score, the tier and "human review", the size of the diff and the commits scored,
+the captain priority, the review focus, and a "Score details" fold with the top signals, the
+unknowns and the policy reasons. It ends by saying opendrs did not approve it. Unlike the main
+comment, it names no file and quotes no commit message: a file is named by its language ("1
+TypeScript file"), each summary and reason is printed from opendrs's own fixed wording, and one
+that has no fixed wording reads "not shown for a fork pull request". It has no review brief for
+AI reviewers and no suggested reviewers. `comment: false` or `labels: false` on the comment job
+turns one of them off.
 
 A PR over a size limit gets a comment that says it was too large to score, and no risk label. The
 limits are 2000 changed files, 20 MB of patch text and 1000 commits. The same comment, with the
@@ -646,7 +651,9 @@ GitHub's message instead of passing quietly.
 The score can differ from the one a branch of your own repository would get, because the score job
 works from less:
 
-- no LLM judge and no review brief, even when `llm.enabled` is true;
+- no LLM judge, even when `llm.enabled` is true, and a review brief built without it;
+- the brief's import-graph check (new edges and cycles between modules) does not run, because the
+  fork's commits are not in the checkout;
 - the PR's commits are not read, so author expertise counts as unknown, the source (human, bot
   or agent) comes from the account type alone, and the `identity.unverified-bot` rule does not run;
 - a file for which GitHub sends no patch and no changed lines (binary, or a rename without changes)
@@ -684,13 +691,16 @@ fork does control is treated as follows.
   `score-only` mode the Action can only make five read calls. It gets no secret and makes no LLM
   call.
 - **The comment job never sees the fork's data.** It does not check anything out. It receives one
-  small JSON result from the score job and treats it as hostile: at most 4 KB, a fixed set of
-  keys, a score between 0 and 1, a tier of green, yellow or red, signal ids from opendrs's own
-  list, bounded numbers, and nothing else. A result with any other key, or for another commit than
+  small JSON result from the score job and treats it as hostile: at most 16 KB, a fixed set of
+  keys, a score between 0 and 1, a tier of green, yellow or red, signal ids, rule ids, fact ids,
+  language families and wordings from opendrs's own lists, numbers written as digits, and nothing
+  else. A summary or reason crosses only as one of those wordings and its numbers, never as text. A result with any other key, or for another commit than
   the run's head commit, fails the job. It then finds the PR again by itself, as above.
-- **The comment is a fixed template.** It is filled with those validated numbers and names. No PR
-  title, body, branch name, file name, commit message or author reaches it, so it cannot mention
-  people, link anywhere or carry HTML.
+- **The comment is a fixed template.** It is filled with those validated numbers, and with words
+  the comment job looks up in its own tables by those ids and wordings. No PR title, body, branch
+  name, file name, commit message or author reaches it, so it cannot mention people, link
+  anywhere, carry HTML, or put a fork's own words, such as instructions aimed at an AI reviewer
+  that reads the comment, in a comment your repository's bot posts.
 - **The comment job cannot approve or merge.** Its token has `pull-requests: write` and
   `issues: write` (to create a missing label). In `fork-comment` mode the Action is handed a client
   that can list PRs, write its own comment and set `risk:*` labels, and nothing else: the calls
@@ -726,7 +736,7 @@ neither, for the reasons above; suppress the finding for this file with a commen
 | Risk | Worst case | Why not worse |
 |---|---|---|
 | A bug in how opendrs parses the diff or a file, reached by a crafted PR | A wrong score, or a failed score job | The score job has a read-only token and no secret. Its only output is the JSON result, which the comment job validates. |
-| The score job is compromised and sends a false result | A wrong score and tier in the comment, a wrong `risk:*` label | The result has no free text, and the PR and commit come from the comment job's own lookup. |
+| The score job is compromised and sends a false result | A wrong score, tier, wording or captain priority in the comment, a wrong `risk:*` label | The result has no free text: every word comes from the comment job's own tables. The PR and commit come from the comment job's own lookup. |
 | Many pushes or many fork PRs | Many runs; one comment per PR, updated in place | `concurrency` cancels an older run for the same head commit, and a run for an older commit stops when it finds the PR's head moved; every job has a timeout. The group includes the commit so that a run a fork starts for another commit cannot cancel this one. |
 | The score job fails | A "not scored: the scoring job failed" comment and no risk label | The `failure` job writes fixed text only; the log says why. |
 | A huge PR | A "too large to score" comment | The size limits end the job early. |

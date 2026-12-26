@@ -20,6 +20,24 @@ const { scoreDiff } = await import("../src/engine.js");
 const CLAUDE = "feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>";
 const DEPENDABOT = { name: "dependabot[bot]", email: "49699333+dependabot[bot]@users.noreply.github.com" };
 
+describe("scoreDiff humanReviewReason", () => {
+  it("makes the decision human-review with the reason first, and leaves it alone when absent", async () => {
+    const repo = makeRepo();
+    repo.commit({ "a.ts": "1\n" }, "base");
+    repo.commit({ "a.ts": "2\n" }, "change");
+    const options = { repoDir: repo.dir, base: "HEAD~1", head: "HEAD", config: defaultConfig(), llm: null, graph: null } as const;
+    vi.mocked(decide).mockReturnValueOnce({ ...POLICY, reasons: ["low risk"] });
+    const plain = await scoreDiff(options);
+    expect(plain.policy.decision).toBe("auto-approve");
+    vi.mocked(decide).mockReturnValueOnce({ ...POLICY, reasons: ["low risk"] });
+    const forced = await scoreDiff({ ...options, humanReviewReason: "fork pull request" });
+    expect(forced.policy.decision).toBe("human-review");
+    expect(forced.policy.reasons).toEqual(["fork pull request", "low risk"]);
+    expect(forced.score).toBe(plain.score);
+    repo.cleanup();
+  });
+});
+
 describe("scoreDiff source", () => {
   let repo: TestRepo;
   beforeEach(() => {
@@ -153,6 +171,15 @@ describe("scoreDiff source", () => {
 });
 
 describe("scoreDiff brief option", () => {
+  it("passes headInCheckout through to the brief builder", async () => {
+    const repo = makeRepo();
+    repo.commit({ "a.ts": "1\n" }, "base");
+    repo.commit({ "a.ts": "2\n" }, "change");
+    await scoreDiff({ repoDir: repo.dir, base: "HEAD~1", head: "HEAD", config: defaultConfig(), llm: null, graph: null, brief: { headInCheckout: false } });
+    expect(vi.mocked(buildBrief).mock.lastCall?.[2]).toMatchObject({ headInCheckout: false });
+    repo.cleanup();
+  });
+
   it("omits .brief by default, and attaches a v1 ReviewBrief when opts.brief is set, without changing the score", async () => {
     const repo = makeRepo();
     repo.commit({ "a.ts": "1\n" }, "base");

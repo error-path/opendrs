@@ -42,7 +42,12 @@ export interface ScoreOnlyDependencies {
   repository: string;
   client: ForkScoreClient;
   io: WorkflowIO;
+  /** The `brief` input: build the review brief for the comment, as the main comment does. Default true. */
+  brief?: boolean;
 }
+
+/** The first policy reason on every fork pull request: opendrs never approves one. */
+export const FORK_HUMAN_REVIEW_REASON = "fork pull request: opendrs never approves or merges one";
 
 /** The fields of `GET /pulls/{number}` read around the file listing. */
 const pullRequestSummarySchema = z.object({
@@ -178,8 +183,12 @@ async function scoreForkPullRequest(dependencies: ScoreOnlyDependencies, pullReq
       readHead: headContents.readHead,
       // The commits are not fetched, so the source is classified from the account type alone.
       pullRequestCommits: [],
-      // No LLM judge and no brief: this job holds no secret and sends the fork's code nowhere.
+      // No LLM judge, and no LLM in the brief: this job holds no secret and sends the fork's code nowhere.
       llm: null,
+      // The brief is built from the diff and the base history alone. The fork's commits are not in
+      // the checkout, so a detector that reads the head's tree with git skips.
+      brief: dependencies.brief === false ? undefined : { maxTokens: config.brief.maxTokens, llm: false, headInCheckout: false, onError: (message) => io.warning(message) },
+      humanReviewReason: FORK_HUMAN_REVIEW_REASON,
       // Nothing here ties the commits' author to the account, so expertise counts as unknown.
       authorVerified: false,
       account: pullRequest.author,
@@ -197,9 +206,9 @@ async function scoreForkPullRequest(dependencies: ScoreOnlyDependencies, pullReq
  *
  * The mode reads the diff and the changed code files through GitHub's API as data, and the history
  * from the base checkout. It never fetches or checks out the fork's commits, never calls the LLM
- * judge, and can only make the read calls in {@link FORK_SCORE_CLIENT_METHODS}. It sets the
- * `result` output to a compact JSON result for the commenting job, and leaves it unset when there
- * is no fork pull request to score.
+ * judge, and can only make the read calls in {@link FORK_SCORE_CLIENT_METHODS}. It builds the
+ * review brief unless the `brief` input is false, and sets the `result` output to a JSON result for
+ * the commenting job, or leaves it unset when there is no fork pull request to score.
  *
  * @param dependencies - The base checkout, event payload, read-only client and log.
  * @param limits - The caps on what is read; the defaults unless a test passes its own.

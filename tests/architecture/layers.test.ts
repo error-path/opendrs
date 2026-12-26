@@ -30,6 +30,14 @@ describe("detectLayers", () => {
   let repo: TestRepo;
   afterEach(() => repo.cleanup());
 
+  it("does not run when the head commit is not in the checkout (fork scoring)", async () => {
+    repo = makeRepo();
+    const base = repo.commit({ "src/api/users.ts": "export function listUsers() {}\n" }, "base");
+    const head = repo.commit({ "src/api/users.ts": "export function listUsers() { return 1; }\n" }, "head");
+    const result = await detectLayers(ctxFor(repo, base, head, [changed("src/api/users.ts")]), { headInCheckout: false });
+    expect(result).toEqual({ facts: [], notes: ["layers: not run, because the head commit is not in the checkout (fork pull request)"] });
+  });
+
   it("reports a new module import edge, with the importing file and line", async () => {
     repo = makeRepo();
     const base = repo.commit({ "src/api/users.ts": "export function listUsers() {}\n", "src/db/q.ts": "export function q() {}\n" }, "base");
