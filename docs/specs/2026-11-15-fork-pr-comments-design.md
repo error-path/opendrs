@@ -56,15 +56,20 @@ Rules that hold in both modes:
 2. **The fork's commits never enter the checkout.** No `git fetch` of the PR head, no checkout of
    it, nothing executed. `actions/checkout` v7 refuses fork PR refs under `workflow_run`; a manual
    fetch would only bypass that guard.
-3. **The result is hostile input to the comment job.** `parseForkResult` accepts at most 4096
-   bytes of JSON matching a closed schema (`src/report/fork-result.ts`): version, status, a full
-   lower-case commit hash, a semver-shaped opendrs version, a score in [0, 1], a tier, a model
-   kind, at most six signals whose ids are in `KNOWN_SIGNAL_IDS` with bounded numbers, and four
-   bounded counts. Any other key at any level is rejected. The result carries no free text and no
-   PR number or repository. A result whose `head` is not the run's `head_sha` is rejected.
-4. **The comment is a fixed template** (`renderForkComment`) over the validated fields. Strings are
-   additionally reduced to a small character set, capped and put in code spans, so the renderer is
-   inert even for a field that skipped validation.
+3. **The result is hostile input to the comment job.** `parseForkResult` accepts at most 16 KB
+   of JSON matching a closed schema (`src/report/fork-result.ts`): version, status, full
+   lower-case commit hashes, a semver-shaped opendrs version, a score in [0, 1], a tier, a model
+   kind, a source kind, at most six signals whose ids are in `KNOWN_SIGNAL_IDS` with bounded
+   numbers, four bounded counts, and (since 2026-12-26) the main comment's other parts in closed
+   form: wordings from `WORDINGS` (`src/report/fork-wording.ts`) with their numbers as digit
+   strings, policy rule ids, architecture fact ids, captain priorities and language families. Any
+   other key at any level is rejected. The result carries no free text and no PR number or
+   repository. A result whose `head` is not the run's `head_sha` is rejected.
+4. **The comment is a fixed template** (`renderForkComment`) over the validated fields, laid out
+   like the main comment. Every word comes from the template or from the tables in
+   `fork-wording.ts`, looked up by the result's ids and wordings. Strings are additionally reduced
+   to a small character set, capped and put in code spans, so the renderer is inert even for a
+   field that skipped validation.
 5. **No approval path.** `fork-comment.ts` and everything it imports exclude `approval.ts`,
    `run.ts`, `sweep.ts`, the engine and the gate, and the client object it receives has no
    approve, dismiss, auto-merge, merge-queue or GraphQL method. Tests assert all three.
@@ -136,13 +141,34 @@ alternatives were to rebuild the tail of `scoreDiff` in the Action (scoring logi
 which the layering rule forbids) or a `DiffSource` interface through `loadDiff`, the blob reader
 and the commit log (about twenty times the change, for one caller).
 
-`score-only` passes `llm: null`, `authorVerified: false`, `prCommits: []` and no `brief`. Config
-and model come from the PR's base commit.
+`score-only` passes `llm: null`, `authorVerified: false`, `prCommits: []`, a brief without the
+LLM and with `headInCheckout: false` (the layers detector, which reads the head's tree with git,
+skips), and `humanReviewReason`, which makes the decision human-review with "fork pull request:
+opendrs never approves or merges one" as its first reason. Config and model come from the PR's
+base commit.
 
 ## 5. What the fork comment does not show
 
-The policy decision (auto-approve and so on does not apply to a fork), policy reasons, suggested
-reviewers, signal summaries, the brief, and anything else written from the PR's own text.
+Anything written from the PR's own text. Since 2026-12-26 the comment has the main comment's
+layout, so it shows the decision (always human review), signal summaries, unknowns, policy reasons,
+the captain priority and the review focus, but each only in closed form:
+
+- A summary or reason is shown only when, with its numbers taken out, it is one of `WORDINGS`;
+  the comment job prints the wording from its own table. A policy reason without a wording is
+  shown as its rule's fixed text (`RULE_TEXT`); anything else reads "not shown for a fork pull
+  request" or is left out.
+- A file is shown only as its language family ("1 TypeScript file"), with its hunk numbers.
+- A captain fact is shown only by its id's fixed text (`FACT_TEXT`).
+
+Left out entirely: file names, quoted commit subjects, the review brief for AI reviewers (it is
+made of file names and quotes), the suggested reviewers (their addresses come from commit
+authors), and the captain's reviewer login.
+
+Why not escape the text instead: escaping stops mentions, links and HTML, but not words. A fork
+could name a file with an instruction aimed at an AI reviewer that reads the comment, and the
+words would then appear in a comment the repository's own bot posted, which readers trust more
+than the PR. A closed form also keeps rule 3: even a compromised score job can send only numbers
+and ids.
 
 ## 6. Not done
 

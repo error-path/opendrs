@@ -153,9 +153,10 @@ async function cycleFact(ctx: ScoringContext, isTest: (path: string) => boolean,
 }
 
 /** Spec §6.2: new module-level import edges and cycles between the dependency graphs at base and head. */
-export const detectLayers: Detector = async (ctx) => {
+export const detectLayers: Detector = async (ctx, opts) => {
   const { config, diff } = ctx;
   if (!config.graph.enabled) return { facts: [], notes: ["layers: graph.enabled is false"] };
+  if (opts.headInCheckout === false) return { facts: [], notes: ["layers: not run, because the head commit is not in the checkout (fork pull request)"] };
 
   const changedFiles = diff.files.filter((f) => !f.ignored);
   if (!changedFiles.some((f) => languageOf(f.path) !== undefined)) {

@@ -87,7 +87,7 @@ export function renderBriefMarkdown(brief: ReviewBrief): string {
 }
 
 /** A reason as counts and categories only: the quoted fragment is always the template's tail (after " «"), and fix-history's "; latest `sha`" goes with it. */
-function unquoted(reason: BriefReason): string {
+export function unquoted(reason: BriefReason): string {
   if (reason.quote === undefined) return reason.text;
   const quoteStart = reason.text.indexOf(" «");
   const head = quoteStart < 0 ? reason.text : reason.text.slice(0, quoteStart);

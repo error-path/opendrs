@@ -10,6 +10,8 @@ export interface DetectorOptions {
   firstHead?: string;
   /** That first run's number, for an old marker's "since run k" phrasing. */
   firstRun?: number;
+  /** False when the head commit is not in the repository (fork scoring), so a detector that reads its tree with git cannot run. */
+  headInCheckout?: boolean;
 }
 
 export interface DetectorResult {

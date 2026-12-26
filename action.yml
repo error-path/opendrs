@@ -35,11 +35,11 @@ inputs:
     required: false
     default: "true"
   mode:
-    description: What this step does. full (default) scores, comments, labels and reconciles the approval on a pull_request event. fork-comment and fork-failure are the jobs of the opt-in workflow that comments on fork pull requests, and run on a workflow_run event only. score-only is internal. It is the first job of that workflow and only feeds fork-comment, so set it only as the documented workflow does, never on its own. score-only reads the fork PR's diff through the GitHub API with a read-only token, never checks out or fetches the fork's code, never calls the LLM judge, and sets the result output. fork-comment validates that result as untrusted input, then only upserts its own comment and sets a risk label; it has no code path that approves or merges. fork-failure, for a failed score-only job, replaces that comment with a fixed "not scored" text and removes the risk label. See docs/github-action.md, "Fork pull requests".
+    description: What this step does. full (default) scores, comments, labels and reconciles the approval on a pull_request event. fork-comment and fork-failure are the jobs of the opt-in workflow that comments on fork pull requests, and run on a workflow_run event only. score-only is internal. It is the first job of that workflow and only feeds fork-comment, so set it only as the documented workflow does, never on its own. score-only reads the fork PR's diff through the GitHub API with a read-only token, never checks out or fetches the fork's code, never calls the LLM judge, builds the review brief from the diff and the base history unless brief is false, and sets the result output. fork-comment validates that result as untrusted input, then only upserts its own comment and sets a risk label; it has no code path that approves or merges. fork-failure, for a failed score-only job, replaces that comment with a fixed "not scored" text and removes the risk label. See docs/github-action.md, "Fork pull requests".
     required: false
     default: "full"
   result:
-    description: For mode fork-comment only. The result output of the score-only job, passed unchanged. It is parsed against a strict schema (size cap, fixed keys, bounded numbers, known signal ids) and rejected if it was scored for another commit than the workflow run's head commit.
+    description: For mode fork-comment only. The result output of the score-only job, passed unchanged. It is parsed against a strict schema (size cap, fixed keys, bounded numbers, known signal ids, wordings and rule ids from opendrs's own lists, no free text) and rejected if it was scored for another commit than the workflow run's head commit.
     required: false
     default: ""
   notify-changes:
@@ -63,7 +63,7 @@ outputs:
   brief-file:
     description: Path to the review brief as JSON, written under $RUNNER_TEMP. Empty when the brief input is false.
   result:
-    description: Set in mode score-only. The fork pull request's score as one line of JSON (score, tier, top signal ids with their values, diff counts, opendrs version, and the commit scored), for the result input of the fork-comment job. Not set when there is no fork pull request to score.
+    description: Set in mode score-only. The fork pull request's score as one line of JSON (score, tier, top signal ids with their values, the fixed wordings of their summaries and of the unknowns and policy reasons with their numbers, the captain priority and fact ids, the review focus as language families, hunk numbers and fixed wordings, diff counts, opendrs version, and the commits scored), for the result input of the fork-comment job. Not set when there is no fork pull request to score.
 
 runs:
   using: node24
