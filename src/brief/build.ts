@@ -28,6 +28,8 @@ export interface BuildBriefOptions {
   firstHead?: string;
   /** That first run's number, for an old marker's "since run k" phrasing. */
   firstRun?: number;
+  /** False when the head commit is not in the repository (fork scoring): the layers detector then skips. */
+  headInCheckout?: boolean;
   /** Runs the verification pass over the assembled brief (verification spec §3); absent when llm.verify is off. */
   verifier?: LlmProvider;
 }
@@ -93,8 +95,8 @@ export function shortenWhy(fact: ArchitectureFact): string {
 }
 
 /** Spec §5, §7.1: run the architecture detectors and turn tier, facts and the fired gate rules into the captain brief. */
-async function buildCaptain(result: ScoreResult, ctx: ScoringContext, opts: { firstHead?: string; firstRun?: number }): Promise<CaptainBrief> {
-  const { facts, notes } = await detectArchitecture(ctx, { firstHead: opts.firstHead, firstRun: opts.firstRun });
+async function buildCaptain(result: ScoreResult, ctx: ScoringContext, opts: { firstHead?: string; firstRun?: number; headInCheckout?: boolean }): Promise<CaptainBrief> {
+  const { facts, notes } = await detectArchitecture(ctx, { firstHead: opts.firstHead, firstRun: opts.firstRun, headInCheckout: opts.headInCheckout });
   // Match paths.critical as the signal does: ignore case, and check a renamed file's old path too.
   const criticalTouched = ctx.diff.files.some((file) =>
     [file.path, file.oldPath].some((filePath) => filePath !== undefined && matchAny(ctx.config.paths.critical, filePath, { ignoreCase: true })),

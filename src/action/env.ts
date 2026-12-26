@@ -90,7 +90,7 @@ export async function runFromEnv(env: NodeJS.ProcessEnv, write?: (s: string) => 
       setGitEnvironment(gitAuthEnvironment(env, inputs.token));
     }
     if (mode === "score-only") {
-      await runScoreOnly({ repoDir, event, repository: `${owner}/${repo}`, client: restrictToForkScore(client), io });
+      await runScoreOnly({ repoDir, event, repository: `${owner}/${repo}`, client: restrictToForkScore(client), io, brief: inputs.brief });
       return 0;
     }
     if (mode === "fork-comment") {

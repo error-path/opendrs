@@ -58,9 +58,15 @@ export interface ScoreOptions {
   /**
    * Build a review brief (ScoreResult.brief). maxTokens defaults to config.brief.maxTokens. With
    * onError, a failure to build it is reported there and the result has no brief; without, it propagates.
-   * firstHead/firstRun feed the drift detector (spec §6.4; Action only).
+   * firstHead/firstRun feed the drift detector (spec §6.4; Action only). headInCheckout: false says
+   * the head commit is not in `repoDir` (fork scoring), so the detectors that read its tree with git skip.
    */
-  brief?: { maxTokens?: number; llm?: boolean; firstHead?: string; firstRun?: number; onError?: (message: string) => void };
+  brief?: { maxTokens?: number; llm?: boolean; firstHead?: string; firstRun?: number; headInCheckout?: boolean; onError?: (message: string) => void };
+  /**
+   * Set by a caller whose pull requests opendrs never approves (fork scoring): the policy decision
+   * becomes human-review, and this reason comes first among the policy reasons.
+   */
+  humanReviewReason?: string;
   /**
    * A diff built outside git, used instead of running `git diff base head`. For a caller that has
    * the change as data but must not fetch the head commit (the Action's fork scoring reads it from
@@ -216,7 +222,7 @@ export async function scoreDiff(options: ScoreOptions): Promise<ScoreResult> {
   const { model: chosenModel, kind: modelKind } = options.model ? { model: options.model, kind: options.modelKind ?? ("calibrated" as const) } : await loadModel(repoDir, config);
   const model = usesAiReviewFindings ? withAiReviewWeight(chosenModel) : chosenModel;
   const { score, logit, contributions } = scoreSignals(signals, model);
-  const policy = decide({
+  const decided = decide({
     score,
     logit,
     signals,
@@ -232,6 +238,7 @@ export async function scoreDiff(options: ScoreOptions): Promise<ScoreResult> {
     source,
     prCommits: pullRequestCommits.map((commit) => commit.sha),
   });
+  const policy = options.humanReviewReason === undefined ? decided : { ...decided, decision: "human-review" as const, reasons: [options.humanReviewReason, ...decided.reasons] };
 
   const counted = diff.files.filter((f) => !f.ignored);
   const result: ScoreResult = {
@@ -261,6 +268,7 @@ export async function scoreDiff(options: ScoreOptions): Promise<ScoreResult> {
         llm: options.brief.llm,
         firstHead: options.brief.firstHead,
         firstRun: options.brief.firstRun,
+        headInCheckout: options.brief.headInCheckout,
         // The same provider as the judge; --no-llm (options.llm === null) disables both.
         verifier: config.llm.verify.enabled ? llm : undefined,
       });

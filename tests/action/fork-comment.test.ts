@@ -21,15 +21,19 @@ const FORBIDDEN_OPERATIONS: Op[] = ["createReview", "dismissReview", "enableAuto
 
 const scoredResult = (overrides: Record<string, unknown> = {}) =>
   JSON.stringify({
-    schemaVersion: 1,
+    schemaVersion: 2,
     status: "scored",
     head: HEAD_SHA,
+    base: BASE_SHA,
     opendrs: "0.5.2",
     score: 0.71,
     tier: "red",
     model: "default",
-    signals: [{ id: "size.churn", value: 4.2, contribution: 1.05 }],
+    source: "human",
+    signals: [{ id: "size.churn", value: 4.2, contribution: 1.05, why: { wording: "{n} lines changed across {n} files ({n} new)", numbers: ["124", "3", "0"] } }],
+    unknowns: [],
     counts: { files: 3, added: 120, deleted: 4, unknowns: 0 },
+    policy: [{ why: { wording: "fork pull request: opendrs never approves or merges one", numbers: [] } }],
     ...overrides,
   });
 
@@ -152,7 +156,7 @@ describe("runForkComment", () => {
 
   it("comments that a too-large PR was not scored and sets no risk label, removing a stale one", async () => {
     const scenario = setup({
-      result: JSON.stringify({ schemaVersion: 1, status: "too-large", head: HEAD_SHA, opendrs: "0.5.2", reason: "files", limit: 2000 }),
+      result: JSON.stringify({ schemaVersion: 2, status: "too-large", head: HEAD_SHA, opendrs: "0.5.2", reason: "files", limit: 2000 }),
       gh: { labels: ["risk:green"], pulls: [openPull({ labels: [{ name: "risk:green" }] })] },
     });
     await scenario.run();
@@ -383,7 +387,7 @@ describe("fork-comment mode can never approve, review or merge", () => {
     const results = [
       scoredResult(),
       scoredResult({ score: 0, tier: "green", signals: [] }),
-      JSON.stringify({ schemaVersion: 1, status: "too-large", head: HEAD_SHA, opendrs: "0.5.2", reason: "time", limit: 0 }),
+      JSON.stringify({ schemaVersion: 2, status: "too-large", head: HEAD_SHA, opendrs: "0.5.2", reason: "time", limit: 0 }),
     ];
     for (const result of results) {
       const scenario = setup({
@@ -540,9 +544,9 @@ describe("fork-failure mode", () => {
     await failureSetup().run();
     expect(gh.ops("updateComment").map((entry) => entry.path)).toEqual(["/repos/o/r/issues/comments/5"]);
     expect(gh.comments[0]!.body).toBe(
-      `${FORK_COMMENT_MARKER}\n### ⚪ Diff risk not scored\n\nNot scored: the scoring job failed for \`aaaaaaa\`. That is not a low score. The workflow run's log says why; re-run it, or review this pull request without a score.\n\n` +
-        "<sub>Advisory only: opendrs never approves or merges a fork pull request, and this comment is not a review. [How fork pull requests are scored](https://error-path.github.io/opendrs/github-action.html#fork-pull-requests).</sub>\n" +
-        "<sub>[github.com/error-path/opendrs](https://github.com/error-path/opendrs)</sub>\n",
+      `${FORK_COMMENT_MARKER}\n### ⚪ Diff risk not scored · human review\n\nNot scored: the scoring job failed for \`aaaaaaa\`. That is not a low score. The workflow run's log says why; re-run it, or review this pull request without a score.\n\n` +
+        "<sub>[github.com/error-path/opendrs](https://github.com/error-path/opendrs)</sub>\n\n\n" +
+        "**Auto-approval:** not approved: this is a fork pull request, and opendrs never approves or merges one. This comment is not a review. [How fork pull requests are scored](https://error-path.github.io/opendrs/github-action.html#fork-pull-requests).\n",
     );
     expect(gh.labels).toEqual(["bug"]);
     for (const operation of performedOperations()) expect(ALLOWED_OPERATIONS).toContain(operation);

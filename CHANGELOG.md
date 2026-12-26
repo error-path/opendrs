@@ -9,6 +9,19 @@ All notable changes to opendrs. Versions follow [Semantic Versioning](https://se
 - Select Hopscotch with `llm.provider: hopscotch` and `HOPSCOTCH_API_KEY`.
 - Select TrustedRouter with `llm.provider: trustedrouter` and `TRUSTEDROUTER_API_KEY`.
 
+### Changed
+
+- The comment on fork pull requests has the layout of the main comment: the heading with the
+  decision (always human review), the commits scored, the captain priority and the review focus,
+  and a "Score details" fold with each signal's summary, the unknowns and the policy reasons. It
+  still carries no text of the fork's own: summaries and reasons are printed only from a fixed
+  list of wordings with their numbers, a file is named only by its language ("1 TypeScript
+  file"), and a summary or reason with no fixed wording reads "not shown for a fork pull
+  request". The review brief for AI reviewers and the suggested reviewers are left out. The
+  `score-only` job now builds the brief, without the LLM, to fill the captain and the review
+  focus; `brief: false` turns that off. Both jobs of the fork workflow must use the same release:
+  the result's `schemaVersion` is now 2, and the comment job rejects version 1.
+
 ## 0.8.2 - 2026-12-20
 
 ### Changed

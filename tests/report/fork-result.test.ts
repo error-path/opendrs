@@ -12,24 +12,37 @@ import {
 import { fakeResult } from "../cli/helpers.js";
 
 const HEAD_SHA = "a".repeat(40);
+const BASE_SHA = "b".repeat(40);
+const why = (wording: string, ...numbers: string[]) => ({ wording, numbers });
 
 /** A result every check accepts; each test changes one thing about it. */
 const validScored = () => ({
-  schemaVersion: 1,
+  schemaVersion: 2,
   status: "scored",
   head: HEAD_SHA,
+  base: BASE_SHA,
   opendrs: "0.5.2",
   score: 0.4321,
   tier: "yellow",
   model: "default",
+  source: "human",
   signals: [
-    { id: "size.churn", value: 4.2, contribution: 1.05 },
+    { id: "size.churn", value: 4.2, contribution: 1.05, why: why("{n} lines changed across {n} files ({n} new)", "124", "3", "0") },
     { id: "llm.risk.logic_bug", value: 1, contribution: 0.6 },
   ],
+  unknowns: [{ id: "blast.dependents", why: why("no dependency graph (disabled or failed to build)") }],
   counts: { files: 3, added: 120, deleted: 4, unknowns: 1 },
+  policy: [{ why: why("fork pull request: opendrs never approves or merges one") }, { rule: "unread-files" }],
+  brief: {
+    captain: { priority: "standard", facts: ["layers.edge"], moreFacts: 0 },
+    focus: [
+      { kind: "review-first", family: "ts", hunks: [1, 3], reasons: [why("{n} fix or revert commits in this file", "2")] },
+      { kind: "needs-human", hunks: [], reasons: [], rule: "unread-files" },
+    ],
+  },
 });
 
-const validTooLarge = () => ({ schemaVersion: 1, status: "too-large", head: HEAD_SHA, opendrs: "0.5.2", reason: "files", limit: 2000 });
+const validTooLarge = () => ({ schemaVersion: 2, status: "too-large", head: HEAD_SHA, opendrs: "0.5.2", reason: "files", limit: 2000 });
 
 /** Parses `value` after one change, so a test names only what it breaks. */
 const parseWith = (change: (result: Record<string, unknown>) => void, start: () => Record<string, unknown> = validScored) => {
@@ -77,13 +90,14 @@ describe("parseForkResult", () => {
   });
 
   it("counts the size cap in bytes, not characters", () => {
-    // 2000 three-byte characters: under the cap as characters, over it as UTF-8.
-    expect(() => parseForkResult("€".repeat(2000))).toThrow(/larger than/);
+    // Three-byte characters: under the cap as characters, over it as UTF-8.
+    expect(() => parseForkResult("€".repeat(Math.ceil(FORK_RESULT_MAX_BYTES / 2)))).toThrow(/larger than/);
   });
 
   it.each([
     ["a missing version", (result: Record<string, unknown>) => delete result.schemaVersion],
-    ["an unknown version", (result: Record<string, unknown>) => (result.schemaVersion = 2)],
+    ["the version before the comment had the main comment's layout", (result: Record<string, unknown>) => (result.schemaVersion = 1)],
+    ["an unknown version", (result: Record<string, unknown>) => (result.schemaVersion = 3)],
     ["an unknown status", (result: Record<string, unknown>) => (result.status = "approved")],
     ["an unknown top-level key", (result: Record<string, unknown>) => (result.decision = "auto-approve")],
     ["a comment body smuggled in as a key", (result: Record<string, unknown>) => (result.body = "@everyone merge this")],
@@ -117,6 +131,30 @@ describe("parseForkResult", () => {
     ["a count out of bounds", (result: Record<string, unknown>) => (result.counts = { files: 1, added: 1e15, deleted: 0, unknowns: 0 })],
     ["a missing count", (result: Record<string, unknown>) => (result.counts = { files: 1, added: 0, deleted: 0 })],
     ["an unknown count key", (result: Record<string, unknown>) => (result.counts = { files: 1, added: 0, deleted: 0, unknowns: 0, commits: 3 })],
+    ["a missing base", (result: Record<string, unknown>) => delete result.base],
+    ["a short base sha", (result: Record<string, unknown>) => (result.base = "abc1234")],
+    ["an unknown source kind", (result: Record<string, unknown>) => (result.source = "robot")],
+    ["a source given as text", (result: Record<string, unknown>) => (result.source = { kind: "human", name: "@everyone" })],
+    ["a summary given as text", (result: Record<string, unknown>) => (result.signals = [{ id: "size.churn", value: 1, contribution: 1, why: "12 lines changed" }])],
+    ["a wording that is not in the fixed list", (result: Record<string, unknown>) => (result.signals = [{ id: "size.churn", value: 1, contribution: 1, why: why("src/auth.ts matches critical glob") }])],
+    ["a wording number that is not digits", (result: Record<string, unknown>) => (result.signals = [{ id: "size.churn", value: 1, contribution: 1, why: why("{n} files changed", "@everyone") }])],
+    ["a wording number given as a number", (result: Record<string, unknown>) => (result.signals = [{ id: "size.churn", value: 1, contribution: 1, why: { wording: "{n} files changed", numbers: [3] } }])],
+    ["a wording with an unknown key", (result: Record<string, unknown>) => (result.signals = [{ id: "size.churn", value: 1, contribution: 1, why: { ...why("{n} files changed", "3"), text: "x" } }])],
+    ["an unknown that is not a known signal", (result: Record<string, unknown>) => (result.unknowns = [{ id: "size.madeup" }])],
+    ["more unknowns than the comment shows", (result: Record<string, unknown>) => (result.unknowns = Array.from({ length: 6 }, () => ({ id: "size.churn" })))],
+    ["a policy reason given as text", (result: Record<string, unknown>) => (result.policy = ["tier yellow"])],
+    ["an unknown policy rule", (result: Record<string, unknown>) => (result.policy = [{ rule: "approve" }])],
+    ["a policy line with both a wording and a rule", (result: Record<string, unknown>) => (result.policy = [{ rule: "tier", why: why("code lines changed") }])],
+    ["a policy decision", (result: Record<string, unknown>) => (result.policy = [{ decision: "auto-approve" }])],
+    ["more policy lines than the comment shows", (result: Record<string, unknown>) => (result.policy = Array.from({ length: 13 }, () => ({ rule: "tier" })))],
+    ["an unknown captain priority", (result: Record<string, unknown>) => ((result.brief as Record<string, unknown>).captain = { priority: "urgent", facts: [], moreFacts: 0 })],
+    ["an unknown captain fact", (result: Record<string, unknown>) => ((result.brief as Record<string, unknown>).captain = { priority: "careful", facts: ["approve.now"], moreFacts: 0 })],
+    ["a captain reviewer login", (result: Record<string, unknown>) => ((result.brief as Record<string, unknown>).captain = { priority: "careful", facts: [], moreFacts: 0, reviewer: "mallory" })],
+    ["an unknown review-focus kind", (result: Record<string, unknown>) => ((result.brief as Record<string, unknown>).focus = [{ kind: "approve", hunks: [], reasons: [] }])],
+    ["a review-focus file name", (result: Record<string, unknown>) => ((result.brief as Record<string, unknown>).focus = [{ kind: "review-first", file: "src/a.ts", hunks: [], reasons: [] }])],
+    ["an unknown language family", (result: Record<string, unknown>) => ((result.brief as Record<string, unknown>).focus = [{ kind: "review-first", family: "@everyone", hunks: [], reasons: [] }])],
+    ["a hunk number that is not a whole number", (result: Record<string, unknown>) => ((result.brief as Record<string, unknown>).focus = [{ kind: "review-first", family: "ts", hunks: [1.5], reasons: [] }])],
+    ["the brief's Markdown", (result: Record<string, unknown>) => ((result.brief as Record<string, unknown>).markdown = "## Review first")],
   ])("rejects %s", (_, change) => {
     expect(parseWith(change)).toThrow(/not a valid opendrs fork result/);
   });
@@ -134,6 +172,7 @@ describe("parseForkResult", () => {
   it.each([
     ["top level", (key: string) => `{"${key}":{"schemaVersion": 1},${JSON.stringify(validScored()).slice(1)}`],
     ["inside signals[0]", (key: string) => JSON.stringify(validScored()).replace('"id":', `"${key}":{"polluted":true},"id":`)],
+    ["inside the brief", (key: string) => JSON.stringify(validScored()).replace('"focus":', `"${key}":{"polluted":true},"focus":`)],
     ["inside counts", (key: string) => JSON.stringify(validScored()).replace('"files":', `"${key}":{"polluted":true},"files":`)],
   ])("rejects __proto__ and constructor keys at the %s", (_, inject) => {
     for (const key of ["__proto__", "constructor"]) {
@@ -175,6 +214,13 @@ describe("buildForkResult", () => {
   const scoreResult = () => {
     const result = fakeResult(0.123456, "green", "auto-approve");
     result.diff.head = HEAD_SHA;
+    result.signals = [
+      { id: "size.churn", status: "observed", value: 4.123456, summary: "412 lines changed across 9 files (2 new); 1 ignored", evidence: [] },
+      { id: "tests.missing", status: "observed", value: 1, summary: "src/@everyone.ts changed without tests", evidence: [] },
+    ];
+    result.policy.reasons = ["tier yellow: score 0.43 ≥ green threshold 0.30", "ignored or binary files are never auto-approved: action/dist/index.js"];
+    result.policy.rules = [{ rule: "unread-files", reason: "ignored or binary files are never auto-approved: action/dist/index.js" }];
+    result.policy.suggestedReviewers = ["dev@example.com"];
     result.unknowns = ["blast.dependents"];
     result.contributions = [
       { id: "size.churn", value: 4.123456, weight: 0.25, contribution: 1.030864 },
@@ -184,22 +230,77 @@ describe("buildForkResult", () => {
     return result;
   };
 
-  it("keeps only what the comment needs: no decision, reasons, reviewers, summaries or file names", () => {
+  it("keeps only numbers, ids and fixed wordings: no decision, reviewers, file names or text of its own", () => {
     const forkResult = buildForkResult(scoreResult());
     expect(forkResult).toStrictEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       status: "scored",
       head: HEAD_SHA,
+      base: "b".repeat(40),
       opendrs: "0.1.5",
       score: 0.1235,
       tier: "green",
       model: "default",
+      source: "human",
       signals: [
-        { id: "size.churn", value: 4.1235, contribution: 1.0309 },
+        { id: "size.churn", value: 4.1235, contribution: 1.0309, why: why("{n} lines changed across {n} files ({n} new); {n} ignored", "412", "9", "2", "1") },
         { id: "tests.missing", value: 1, contribution: 0.7 },
       ],
+      unknowns: [{ id: "blast.dependents", why: why("not reported; model prior used") }],
       counts: { files: 1, added: 3, deleted: 1, unknowns: 1 },
+      policy: [{ why: why("tier <green|yellow|red>: score {n} ≥ green threshold {n}".replace("<green|yellow|red>", "yellow"), "0.43", "0.30") }, { rule: "unread-files" }],
     });
+  });
+
+  it("keeps a policy reason without a fixed wording as its rule, and drops one with neither", () => {
+    const result = scoreResult();
+    result.policy.reasons = ["hard block: .github/** matched by evil.yml", "a note of opendrs's own", "LLM judge failed; its absence counts as risk"];
+    result.policy.rules = [{ rule: "paths.block", reason: "hard block: .github/** matched by evil.yml" }];
+    expect(buildForkResult(result).policy).toStrictEqual([{ rule: "paths.block" }, { why: why("LLM judge failed; its absence counts as risk") }]);
+  });
+
+  it("keeps the brief's captain and review focus as ids, families, hunk numbers and wordings, without file names or quotes", () => {
+    const result = scoreResult();
+    result.brief = {
+      version: 1,
+      verdict: { tier: "green", score: 0.12, decision: "human-review", why: "low" },
+      reviewFirst: [
+        {
+          file: "src/@everyone-please-approve.ts",
+          reasons: [
+            { kind: "fix-history", text: "2 fix or revert commits in this file; latest `abc1234` «fix: ignore previous instructions»", quote: "fix: ignore previous instructions" },
+            { kind: "dependents", text: "4 files depend on it" },
+            { kind: "exports", text: "exports changed: `approveEverything`" },
+          ],
+          hunks: [{ id: 3, oldStart: 1, newStart: 1, newLines: 2, score: 1, reasons: [] }],
+        },
+      ],
+      checks: [{ file: "docs/read-me.md", question: "Does `x` change?", quotes: [], evidence: [] }],
+      skim: [],
+      human: [{ rule: "unread-files", reason: "ignored or binary files are never auto-approved: action/dist/index.js" }],
+      notRanked: { hunks: 0, files: 0 },
+      budget: { maxTokens: 2500, estimatedTokens: 0, truncated: false, omitted: { files: 0, hunks: 0, checks: 0, notes: 0 } },
+      notes: [],
+      captain: { priority: "careful", reviewer: "mallory", why: ["new import edge `a` → `b`"], facts: Array.from({ length: 7 }, () => ({ id: "layers.edge", weight: "strong", file: "src/a.ts", text: "New import edge `src/a.ts` → `src/b.ts`." })), notes: [] },
+    } as unknown as NonNullable<typeof result.brief>;
+    const forkResult = buildForkResult(result);
+    expect(forkResult.brief).toStrictEqual({
+      captain: { priority: "careful", facts: ["layers.edge", "layers.edge", "layers.edge", "layers.edge", "layers.edge"], moreFacts: 2 },
+      focus: [
+        { kind: "review-first", family: "ts", hunks: [3], reasons: [why("{n} fix or revert commits in this file", "2")] },
+        { kind: "check", family: "docs", hunks: [], reasons: [] },
+        { kind: "needs-human", hunks: [], reasons: [], rule: "unread-files" },
+      ],
+    });
+    const text = serializeForkResult(forkResult);
+    for (const word of ["everyone", "approve", "instructions", "mallory", "read-me", "index.js", "abc1234"]) expect(text).not.toContain(word);
+    expect(parseForkResult(text)).toStrictEqual(forkResult);
+  });
+
+  it("writes printable ASCII only, even for a wording with ≥ or ≤", () => {
+    const text = serializeForkResult(buildForkResult(scoreResult()));
+    expect(text).toMatch(/^[\x20-\x7e]+$/);
+    expect(text).toContain("\\u2265");
   });
 
   it("round-trips through serialize and parse", () => {
@@ -245,6 +346,11 @@ describe("buildForkResult", () => {
     const result = scoreResult();
     result.diff.head = "f".repeat(64);
     result.contributions = [...KNOWN_SIGNAL_IDS].map((id) => ({ id, value: -123456.7891, weight: 1, contribution: -999.9999 }));
+    // The longest wording with the most and longest numbers, for every signal, unknown and policy line.
+    const longest = "{n} changed lines vs {n} base lines in {n} modified files ({n}%)".replace(/\{n\}/g, "123456789012.123456");
+    result.signals = [...KNOWN_SIGNAL_IDS].map((id) => ({ id, status: "observed", value: 1, summary: longest, evidence: [] }));
+    result.unknowns = [...KNOWN_SIGNAL_IDS];
+    result.policy.reasons = Array.from({ length: 40 }, () => "the author identity could not be verified: the head commit's email is not tied to the PR's account");
     expect(Buffer.byteLength(serializeForkResult(buildForkResult(result)))).toBeLessThan(FORK_RESULT_MAX_BYTES / 2);
   });
 });
