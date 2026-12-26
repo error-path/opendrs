@@ -261,4 +261,26 @@ describe("buildBrief", () => {
     expect(brief.captain?.priority).toBe("careful");
     repo.cleanup();
   });
+
+  it("is careful for a paths.critical match in another case, as the signal is", async () => {
+    const repo = makeRepo();
+    repo.commit({ "src/Auth/login.ts": "1\n" }, "base");
+    repo.commit({ "src/Auth/login.ts": "2\n" }, "change");
+    const ctx = await ctxFor(repo, "HEAD~1");
+    const brief = await buildBrief(fakeResult(0.1), ctx, { llm: false });
+    expect(brief.captain?.priority).toBe("careful");
+    repo.cleanup();
+  });
+
+  it("is careful for a file renamed out of a paths.critical path", async () => {
+    const repo = makeRepo();
+    const body = "export function session() {\n  return 1;\n}\n\nexport const name = \"session\";\n";
+    repo.commit({ "src/security/session.ts": body }, "base");
+    repo.commit({ "src/security/session.ts": null, "lib/session.ts": `${body}// moved\n` }, "move");
+    const ctx = await ctxFor(repo, "HEAD~1");
+    expect(ctx.diff.files.find((f) => f.path === "lib/session.ts")?.oldPath).toBe("src/security/session.ts");
+    const brief = await buildBrief(fakeResult(0.1), ctx, { llm: false });
+    expect(brief.captain?.priority).toBe("careful");
+    repo.cleanup();
+  });
 });

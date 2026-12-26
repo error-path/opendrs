@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       # All three opendrs pins must be the same release commit. "Finish a release" cannot bump them: a
       # workflow's token may not change files under .github/workflows/.
-      - uses: error-path/opendrs@v0.8.1
+      - uses: error-path/opendrs@v0.8.2
         id: opendrs
         with:
           mode: score-only
@@ -45,7 +45,7 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: error-path/opendrs@v0.8.1
+      - uses: error-path/opendrs@v0.8.2
         with:
           mode: fork-comment
           result: ${{ needs.score.outputs.result }}
@@ -61,6 +61,6 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: error-path/opendrs@v0.8.1
+      - uses: error-path/opendrs@v0.8.2
         with:
           mode: fork-failure

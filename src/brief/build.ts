@@ -95,7 +95,10 @@ export function shortenWhy(fact: ArchitectureFact): string {
 /** Spec §5, §7.1: run the architecture detectors and turn tier, facts and the fired gate rules into the captain brief. */
 async function buildCaptain(result: ScoreResult, ctx: ScoringContext, opts: { firstHead?: string; firstRun?: number }): Promise<CaptainBrief> {
   const { facts, notes } = await detectArchitecture(ctx, { firstHead: opts.firstHead, firstRun: opts.firstRun });
-  const criticalTouched = ctx.diff.files.some((f) => matchAny(ctx.config.paths.critical, f.path));
+  // Match paths.critical as the signal does: ignore case, and check a renamed file's old path too.
+  const criticalTouched = ctx.diff.files.some((file) =>
+    [file.path, file.oldPath].some((filePath) => filePath !== undefined && matchAny(ctx.config.paths.critical, filePath, { ignoreCase: true })),
+  );
   const firedRules: PolicyRule[] = (result.policy.rules ?? []).map((r) => r.rule);
   const priority = captainPriority({ tier: result.tier, facts, firedRules, criticalTouched });
   const why = facts.slice(0, 2).map((f: ArchitectureFact) => shortenWhy(f));
