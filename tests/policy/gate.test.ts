@@ -253,6 +253,86 @@ describe("decide: content.block", () => {
   });
 });
 
+describe("decide: content.invisible (supply-chain rule R1)", () => {
+  const hunk = (newStart: number, lines: string[]) => ({ oldStart: newStart, oldLines: 0, newStart, newLines: 0, lines });
+  const withHunks = (path: string, ...hunks: ReturnType<typeof hunk>[]): ChangedFile => ({ ...file(path), hunks });
+  const invisible = (invisibleChars: Record<string, unknown>) => ({ cfg: { autoApprove: { sampleRate: 0 }, supplyChain: { invisibleChars } } });
+
+  it("routes an added line with an invisible character to a human, naming file, line and code point", () => {
+    const f = withHunks("src/a.ts", hunk(10, [" a", "+const ok\u200b = 1;", "+b"]));
+    const out = decide(input({ files: [f] }));
+    expect(out).toMatchObject({ tier: "green", decision: "human-review", hardBlocked: false, mergeMethod: "none" });
+    expect(out.reasons[0]).toBe("invisible or bidi characters in added lines are never auto-approved (1 character): src/a.ts:11 U+200B");
+    expect(out.rules).toEqual([{ rule: "content.invisible", reason: out.reasons[0] }]);
+  });
+
+  it("counts repeats on a line, names at most 3 locations, and never shows the characters themselves", () => {
+    const hidden = "\u{e0100}".repeat(40);
+    const f = withHunks("src/a.js", hunk(1, [`+eval(\`${hidden}\`)`, "+x\u202e", "+y\u2066", "+z\u200b"]));
+    const reason = decide(input({ files: [f] })).reasons[0]!;
+    expect(reason).toBe(
+      "invisible or bidi characters in added lines are never auto-approved (43 characters): " +
+        "src/a.js:1 U+E0100 ×40, src/a.js:2 U+202E, src/a.js:3 U+2066 (+1 more)",
+    );
+    expect(reason).not.toMatch(/[\u{e0100}\u202e\u2066\u200b]/u);
+  });
+
+  it("shows an invisible character in the file's own path as its code point, never as the character", () => {
+    const f = withHunks("src/a\u202e.ts", hunk(1, ["+x\u200b"]));
+    const reason = decide(input({ files: [f] })).rules!.find((r) => r.rule === "content.invisible")!.reason;
+    expect(reason).toContain("src/a<U+202E>.ts:1 U+200B");
+    expect(reason).not.toContain("\u202e");
+  });
+
+  it("does not fire on removed lines, emoji, or a byte-order mark at the start of a file", () => {
+    const f = withHunks("README.md", hunk(1, ["+\ufeff# Title \u2764\ufe0f \u{1f469}\u200d\u{1f4bb}", "-gone\u200b"]));
+    expect(decide(input({ files: [f] })).decision).toBe("auto-approve");
+  });
+
+  it("lets allowIn paths hold bidi controls, but not variation selectors", () => {
+    const locale = withHunks("locales/fa.json", hunk(1, ["+\"x\": \"\u202bمی\u200cخواهم\u202c\""]));
+    expect(decide(input({ files: [locale], ...invisible({ allowIn: ["locales/**"] }) })).decision).toBe("auto-approve");
+    const selector = withHunks("locales/fa.json", hunk(1, ["+\"x\": \"\ufe01\""]));
+    expect(decide(input({ files: [selector], ...invisible({ allowIn: ["locales/**"] }) })).reasons[0]).toMatch(/locales\/fa\.json:1 U\+FE01/);
+  });
+
+  it("does nothing when turned off", () => {
+    const f = withHunks("src/a.ts", hunk(1, ["+x\u200b"]));
+    const out = decide(input({ files: [f], ...invisible({ mode: "off" }) }));
+    expect(out.decision).toBe("auto-approve");
+  });
+
+  it("scans ignored files, such as lockfiles, too", () => {
+    const f: ChangedFile = { ...withHunks("package-lock.json", hunk(1, ["+\"x\": \"\u200b\""])), ignored: true };
+    expect(decide(input({ files: [f] })).rules!.map((r) => r.rule)).toContain("content.invisible");
+  });
+});
+
+describe("decide: identity.unverified-bot (supply-chain rule R7)", () => {
+  const fake = { sha: "a".repeat(40), claimed: "renovate[bot]", problem: "GitHub has not verified its signature" };
+
+  it("routes a PR with a commit whose bot identity GitHub does not confirm to a human", () => {
+    const out = decide(input({ unverifiedBotCommits: [fake] }));
+    expect(out).toMatchObject({ tier: "green", decision: "human-review", mergeMethod: "none" });
+    expect(out.reasons[0]).toBe(
+      "commits that claim a bot identity GitHub does not confirm are never auto-approved: aaaaaaa as renovate[bot] (GitHub has not verified its signature)",
+    );
+    expect(out.rules!.map((r) => r.rule)).toEqual(["identity.unverified-bot"]);
+  });
+
+  it("names at most 3 commits", () => {
+    const commits = ["a", "b", "c", "d"].map((character) => ({ ...fake, sha: character.repeat(40) }));
+    expect(decide(input({ unverifiedBotCommits: commits })).reasons[0]).toMatch(/cccccc as renovate\[bot\] \(GitHub has not verified its signature\) \(\+1 more\)$/);
+  });
+
+  it("does nothing when no commit was flagged, when the check did not run, or when turned off", () => {
+    expect(decide(input({ unverifiedBotCommits: [] })).decision).toBe("auto-approve");
+    expect(decide(input()).decision).toBe("auto-approve");
+    const off = { cfg: { autoApprove: { sampleRate: 0 }, supplyChain: { botIdentity: "off" } } };
+    expect(decide(input({ unverifiedBotCommits: [fake], ...off })).decision).toBe("auto-approve");
+  });
+});
+
 describe("decide: rule 2 (size cap)", () => {
   it("routes more than maxChangedLines to human review, not counting ignored files", () => {
     expect(decide(input({ files: [file("src/a.ts", 300, 101)] })).decision).toBe("human-review");

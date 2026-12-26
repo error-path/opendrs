@@ -418,6 +418,24 @@ export const configSchema = z.object({
       block: z.array(z.string().superRefine(compiles)).default([]),
     })
     .prefault({}),
+  /**
+   * Supply-chain hard rules (docs/specs/2026-12-21-supply-chain-hard-rules-design.md). `block` sends a PR
+   * that trips the rule to a human; `off` turns the rule off. Strict, so a misspelt key is an error.
+   */
+  supplyChain: z
+    .strictObject({
+      /** R1: invisible and bidi characters on added lines. */
+      invisibleChars: z
+        .strictObject({
+          mode: z.enum(["block", "off"]).default("block"),
+          /** Files (e.g. right-to-left locale files) where bidi controls and zero-width joiners are allowed; never tag characters or variation selectors. */
+          allowIn: globs([]),
+        })
+        .prefault({}),
+      /** R7: a commit that claims to be a bot, but GitHub does not confirm it (GitHub Action only). */
+      botIdentity: z.enum(["block", "off"]).default("block"),
+    })
+    .prefault({}),
   llm: z
     .object({
       enabled: z.boolean().default(false),

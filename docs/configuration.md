@@ -20,6 +20,7 @@ description: "Every key in .opendrs.yml with its default: risk thresholds, auto-
 | `brief` | Token budget for the review brief's Markdown |
 | `captain` | The [captain brief](captain.md): the module map for the layers detector (auto-detected by default, or a flat depth / literal globs), the change-coupling detector's thresholds, and extra schema/contract globs |
 | `content` | JS regexes matched against each added line (see [What opendrs refuses](#what-opendrs-refuses)) |
+| `supplyChain` | Hard rules for known supply-chain attacks: invisible characters, and bot identities GitHub does not confirm (see [Policy](policy.md#safety-rails)) |
 | `freezes` | Windows in which auto-approval is suspended or held to a stricter green (see [What opendrs refuses](#what-opendrs-refuses)) |
 | `sources` | Per-source policy for agent, bot and human PRs; every setting only tightens the gate |
 
@@ -180,6 +181,12 @@ captain:
 content:
   block: []   # JS regexes matched against each added line, e.g. ["\\beval\\(", "dangerouslySetInnerHTML"]
 
+supplyChain:  # hard rules for known attacks; block sends the PR to a human, off turns the rule off
+  invisibleChars:
+    mode: block   # content.invisible: invisible or bidi characters on an added line
+    allowIn: []   # paths allowed bidi controls and zero-width joiners, e.g. ["locales/ar/**"]
+  botIdentity: block   # identity.unverified-bot: a commit claims a bot GitHub does not confirm (Action only)
+
 freezes: []   # while a window is active: auto-approval suspended, or held to a stricter green
 #  - name: weekend
 #    timezone: America/New_York   # IANA name; default UTC
@@ -287,6 +294,9 @@ opendrs refuses a config that would fail silently, naming the offending value:
   `0 < green < yellow ≤ red < 100` in percentile mode.
 - **`content.block`** entries must compile as JS regular expressions. JS has no inline flags such as
   `(?i)`, so write `[Dd]rop` instead.
+- **`supplyChain`** takes only the keys above, and each mode is `block` or `off`. A misspelt key
+  is an error, so a typo cannot leave a rule on that you meant to turn off. `allowIn` entries are
+  globs, checked like the others.
 - **`aiReviewFindings.reviewers`** entries must be GitHub App slugs: letters, digits and `-`, with an
   optional `[bot]` at the end. Any key other than `reviewers` is an error.
 - **`freezes`** need at least one of `days`, `from` or `to`, a real IANA timezone, `YYYY-MM-DD`

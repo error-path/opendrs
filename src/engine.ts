@@ -14,6 +14,7 @@ import { createLlmProvider } from "./llm/provider.js";
 import { DEFAULT_WEIGHTS, withAiReviewWeight } from "./model/defaults.js";
 import { scoreSignals } from "./model/logistic.js";
 import { parseModelWeights } from "./model/schema.js";
+import type { UnverifiedBotCommit } from "./policy/bot-identity.js";
 import { decide, type GateInput } from "./policy/gate.js";
 import { agentPatterns, classifyPr, detectSources } from "./policy/source.js";
 import { SIGNAL_PROVIDERS } from "./signals/index.js";
@@ -51,6 +52,11 @@ export interface ScoreOptions {
   authorVerified?: boolean;
   /** The GitHub account that opened the PR (CI only); its `type` is "Bot" for a GitHub App. */
   account?: { login: string; type?: string };
+  /**
+   * The PR's commits that claim a bot identity GitHub does not confirm (Action only, where GitHub
+   * can be asked). Absent: the `identity.unverified-bot` rule does not run.
+   */
+  unverifiedBotCommits?: UnverifiedBotCommit[];
   title?: string;
   description?: string;
   /** Epoch ms for freeze windows. Default: Date.now(). */
@@ -237,6 +243,7 @@ export async function scoreDiff(options: ScoreOptions): Promise<ScoreResult> {
     now: options.now,
     source,
     prCommits: pullRequestCommits.map((commit) => commit.sha),
+    unverifiedBotCommits: options.unverifiedBotCommits,
   });
   const policy = options.humanReviewReason === undefined ? decided : { ...decided, decision: "human-review" as const, reasons: [options.humanReviewReason, ...decided.reasons] };
 

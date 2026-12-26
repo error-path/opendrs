@@ -9,17 +9,19 @@ import type { Decision, ModelWeights, Tier } from "../domain/types.js";
 import { OpendrsError } from "../domain/types.js";
 import { scoreDiff } from "../engine.js";
 import { git, gitMaybe } from "../git/exec.js";
+import { readCommitIdentities } from "../git/identities.js";
 import { matchAny } from "../git/glob.js";
 import { buildHistoryIndex } from "../git/history.js";
 import { TRUST_REPO_LLM_ENV } from "../llm/provider.js";
 import { DEFAULT_WEIGHTS } from "../model/defaults.js";
+import { findUnverifiedBotCommits, type UnverifiedBotCommit } from "../policy/bot-identity.js";
 import { assignReviewer, suggestReviewers } from "../policy/reviewers.js";
 import { cell } from "../report/escape.js";
 import { renderMarkdown } from "../report/markdown.js";
 import { readAiReviewFindings } from "./ai-review.js";
 import { logBaseConfigSource, readBaseConfig, readBaseModel, requireCommit } from "./base-settings.js";
 import { HOLD_LABEL, changesRequested, eligibleMarker, noreplyLogin, ownApprovals, readEligibleSince, reconcileApproval, stopMerge, withdraw } from "./approval.js";
-import { GitHubError, type IssueComment, isSelf, sameLogin, unlessForbidden, type GitHubClient } from "./github.js";
+import { GitHubError, type IssueComment, isSelf, sameLogin, unlessForbidden, type GitHubClient, type PullCommit } from "./github.js";
 import { parseSelfCheck, renderSelfCheckLine } from "./selfcheck.js";
 import { readState, rescoreLine, rescoreNotice, stateMarker } from "./state.js";
 import type { WorkflowIO } from "./workflow.js";
@@ -125,22 +127,56 @@ async function loadSettings(dependencies: ActionDeps, base: string): Promise<{ c
 const llmKeyEnv = (config: OpendrsConfig) => config.llm.apiKeyEnv ?? defaultKeyEnv(config.llm.provider);
 
 /**
- * Whether GitHub maps the head commit's author email to the account that opened the PR (the
- * email is otherwise whatever the PR author typed), and that account's verified emails in this PR.
+ * Reads the PR's commits from GitHub, and says whether GitHub maps the head commit's author email to
+ * the account that opened the PR (the email is otherwise whatever the PR author typed).
+ *
+ * @param d - The run's dependencies.
+ * @param pr - The pull request.
+ * @returns Whether the head commit's author is verified, that account's verified emails in this PR,
+ * and the commits as GitHub lists them (undefined when they could not be read).
  */
-async function prAuthor(d: ActionDeps, pr: PullRequest): Promise<{ verified: boolean; emails: Set<string> }> {
-  const commits =
-    (await unlessForbidden(
-      () => d.client.listPullCommits(pr.number),
-      () => d.io.warning("Could not list the PR's commits (403): give the job `pull-requests: read`. The author's expertise counts as unknown."),
-    )) ?? [];
+async function prAuthor(d: ActionDeps, pr: PullRequest): Promise<{ verified: boolean; emails: Set<string>; commits: PullCommit[] | undefined }> {
+  const listed = await unlessForbidden(
+    () => d.client.listPullCommits(pr.number),
+    () => d.io.warning("Could not list the PR's commits (403): give the job `pull-requests: read`. The author's expertise counts as unknown."),
+  );
+  const commits = listed ?? [];
   const login = pr.user?.login;
   const theirs = commits.filter((c) => sameLogin(c.author?.login, login));
   const head = commits.at(-1);
   const verified = head !== undefined && head.sha === pr.head.sha && theirs.includes(head);
   if (!verified) d.io.info(`The head commit's author is not verified as the PR's author${login ? ` @${login}` : ""}: expertise signals count as unknown.`);
   const emails = theirs.flatMap((c) => (c.commit.author?.email ? [c.commit.author.email.toLowerCase()] : []));
-  return { verified, emails: new Set(emails) };
+  return { verified, emails: new Set(emails), commits: listed };
+}
+
+/**
+ * Finds the PR's commits that claim a bot identity GitHub does not confirm (rule
+ * `identity.unverified-bot`). The claims are read from git, which has every commit the PR adds;
+ * GitHub's list, which stops at 250, only confirms them.
+ *
+ * @param repoDir - The repository, with the PR's base and head commits.
+ * @param pr - The pull request.
+ * @param listed - The PR's commits as GitHub lists them, or undefined when they could not be read.
+ * @returns Every commit whose bot claim GitHub does not confirm.
+ */
+async function unverifiedBots(repoDir: string, pr: PullRequest, listed: PullCommit[] | undefined): Promise<UnverifiedBotCommit[]> {
+  const identities = await readCommitIdentities(repoDir, pr.base.sha, pr.head.sha);
+  const views =
+    listed === undefined
+      ? undefined
+      : new Map(
+          listed.map((commit) => [
+            commit.sha,
+            {
+              sha: commit.sha,
+              authorLogin: commit.author?.login,
+              committerLogin: commit.committer?.login,
+              isVerified: commit.commit.verification?.verified === true,
+            },
+          ]),
+        );
+  return findUnverifiedBotCommits(identities, views);
 }
 
 /**
@@ -252,6 +288,7 @@ async function scorePullRequest(d: ActionDeps, pr: PullRequest): Promise<ActionO
   const successfulChecks = checkRuns.filter((r) => !pinned.has(r.name) || pinned.get(r.name) === r.app).map((r) => r.name);
 
   const author = await prAuthor(d, pr);
+  const unverifiedBotCommits = config.supplyChain.botIdentity === "off" ? [] : await unverifiedBots(d.repoDir, pr, author.commits);
   const mergeBase = (await git(d.repoDir, ["merge-base", pr.base.sha, pr.head.sha])).trim();
   const history = await buildHistoryIndex(d.repoDir, mergeBase, config);
 
@@ -289,6 +326,7 @@ async function scorePullRequest(d: ActionDeps, pr: PullRequest): Promise<ActionO
       modelKind: model === undefined ? "default" : "calibrated",
       history,
       authorVerified: author.verified,
+      unverifiedBotCommits,
       account: pr.user ? { login: pr.user.login, type: pr.user.type } : undefined,
       title: pr.title,
       description: pr.body ?? undefined,

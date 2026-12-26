@@ -7618,6 +7618,8 @@ var RULE_TEXT = {
   source: "a rule for this kind of author needs a human",
   submodule: "submodule changes are never auto-approved",
   "control-chars": "paths with control characters are never auto-approved",
+  "content.invisible": "invisible or bidi characters in added lines are never auto-approved",
+  "identity.unverified-bot": "a commit claims a bot identity GitHub does not confirm",
   "llm-failed": "LLM judge failed; its absence counts as risk",
   "llm.requireSafe": "the LLM judge's verdict is needed",
   unknowns: "unknown signals could change the tier",
@@ -27573,8 +27575,443 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
+// src/git/diff.ts
+import { isUtf8 } from "node:buffer";
+
+// src/git/blobs.ts
+import { spawn } from "node:child_process";
+function readBlobs(repoDir, shas, onBlob) {
+  if (shas.length === 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const proc = spawn("git", ["--no-pager", "cat-file", "--batch"], { cwd: repoDir, timeout: 12e4 });
+    let pending = Buffer.alloc(0);
+    let parked = [];
+    let parkedBytes = 0;
+    let index = 0;
+    let need = -1;
+    let stderr = "";
+    proc.stdout.on("data", (chunk) => {
+      if (need >= 0 && pending.length + parkedBytes + chunk.length < need + 1) {
+        parked.push(chunk);
+        parkedBytes += chunk.length;
+        return;
+      }
+      pending = Buffer.concat([pending, ...parked, chunk]);
+      parked = [];
+      parkedBytes = 0;
+      let pos = 0;
+      for (; ; ) {
+        if (need < 0) {
+          const nl = pending.indexOf(10, pos);
+          if (nl < 0) break;
+          const header = pending.toString("latin1", pos, nl);
+          pos = nl + 1;
+          if (header.endsWith(" missing") || header.endsWith(" ambiguous")) {
+            index++;
+            continue;
+          }
+          need = Number(header.split(" ")[2]);
+        }
+        if (pending.length - pos < need + 1) break;
+        onBlob(index++, pending.subarray(pos, pos + need));
+        pos += need + 1;
+        need = -1;
+      }
+      pending = pending.subarray(pos);
+    });
+    proc.stderr.on("data", (d) => stderr += d.toString());
+    proc.stdin.on("error", () => {
+    });
+    proc.on("error", (e) => reject(new OpendrsError(`git cat-file failed: ${e.message}`, "git")));
+    proc.on("close", (code2) => {
+      if (code2 === 0) resolve();
+      else reject(new OpendrsError(`git cat-file failed: ${stderr.trim() || `exit ${code2}`}`, "git"));
+    });
+    proc.stdin.end(`${shas.join("\n")}
+`);
+  });
+}
+function createBlobReader(repoDir) {
+  let queue = [];
+  const flush = () => {
+    const batch = queue;
+    queue = [];
+    const results = new Array(batch.length);
+    readBlobs(repoDir, batch.map((b) => b.name), (i, content) => results[i] = content.toString("utf8")).then(
+      () => batch.forEach((b, i) => b.resolve(results[i])),
+      (e) => batch.forEach((b) => b.reject(e))
+    );
+  };
+  return (rev, path) => new Promise((resolve, reject) => {
+    if (/[\n\r]/.test(path)) return resolve(void 0);
+    if (queue.push({ name: `${rev}:${path}`, resolve, reject }) === 1) setImmediate(flush);
+  });
+}
+
+// src/git/glob.ts
+var cache = /* @__PURE__ */ new Map();
+function matchGlob(pattern, path, opts = {}) {
+  const flags = opts.ignoreCase ? "isu" : "su";
+  const key = `${flags}:${pattern}`;
+  let re = cache.get(key);
+  if (!re) {
+    re = new RegExp(`^${translate(pattern)}$`, flags);
+    cache.set(key, re);
+  }
+  return re.test(path);
+}
+function matchAny(patterns, path, opts = {}) {
+  return patterns.some((p) => matchGlob(p, path, opts));
+}
+function translate(glob) {
+  let out = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*" && glob[i + 1] === "*") {
+      if (glob[i + 2] === "/") {
+        out += "(?:.*/)?";
+        i += 2;
+      } else {
+        out += ".*";
+        i += 1;
+      }
+    } else if (c === "*") out += "[^/]*";
+    else if (c === "?") out += "[^/]";
+    else if (c === "{") {
+      const close = matchingBrace(glob, i);
+      if (close < 0) out += "\\{";
+      else {
+        out += `(?:${splitTopLevel(glob.slice(i + 1, close)).map(translate).join("|")})`;
+        i = close;
+      }
+    } else out += c.replace(/[.+^${}()|[\]\\/]/g, "\\$&");
+  }
+  return out;
+}
+function matchingBrace(s, open2) {
+  let depth = 0;
+  for (let i = open2; i < s.length; i++) {
+    if (s[i] === "{") depth++;
+    else if (s[i] === "}" && --depth === 0) return i;
+  }
+  return -1;
+}
+function splitTopLevel(s) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "{") depth++;
+    else if (s[i] === "}") depth--;
+    else if (s[i] === "," && depth === 0) {
+      parts.push(s.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(s.slice(start));
+  return parts;
+}
+
+// src/git/diff.ts
+var EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+var HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+var GITLINK_MODE = /^(?:index [0-9a-f]+\.\.[0-9a-f]+|(?:new|deleted) file mode|(?:old|new) mode) 160000$/;
+var SUBPROJECT_LINE = /^[-+]Subproject commit [0-9a-f]+$/;
+function parseUnifiedDiff(text) {
+  const files = [];
+  const rows = text.split("\n");
+  let cur;
+  let oldSide;
+  const finish = () => {
+    if (!cur) return;
+    if (cur.status === "deleted" && oldSide !== void 0) cur.path = oldSide;
+    if (cur.status !== "renamed") delete cur.oldPath;
+    if (cur.hunks.some((h) => h.lines.some((l) => SUBPROJECT_LINE.test(l)))) cur.submodule = true;
+  };
+  for (let i = 0; i < rows.length; i++) {
+    const line2 = rows[i];
+    if (line2.startsWith("diff --git ")) {
+      finish();
+      const [a, b] = headerPaths(line2.slice("diff --git ".length));
+      oldSide = a;
+      cur = { path: b, oldPath: a, status: "modified", added: 0, deleted: 0, binary: false, hunks: [], ignored: false };
+      files.push(cur);
+    } else if (!cur) {
+      continue;
+    } else if (line2.startsWith("@@")) {
+      i = readHunk(rows, i, cur);
+    } else if (line2.startsWith("new file mode")) cur.status = "added";
+    else if (line2.startsWith("deleted file mode")) cur.status = "deleted";
+    else if (line2.startsWith("rename from ")) {
+      cur.status = "renamed";
+      cur.oldPath = oldSide = unquotePath(line2.slice("rename from ".length));
+    } else if (line2.startsWith("rename to ")) cur.path = unquotePath(line2.slice("rename to ".length));
+    else if (line2.startsWith("Binary files ") || line2 === "GIT binary patch") cur.binary = true;
+    else if (GITLINK_MODE.test(line2)) cur.submodule = true;
+    else if (line2.startsWith("--- ")) {
+      const p = sidePath(line2.slice(4), "a/");
+      if (p !== void 0) oldSide = p;
+    } else if (line2.startsWith("+++ ")) {
+      const p = sidePath(line2.slice(4), "b/");
+      if (p !== void 0) cur.path = p;
+    }
+  }
+  finish();
+  return files;
+}
+function readHunk(rows, start, file2) {
+  const m = HUNK_HEADER.exec(rows[start]);
+  if (!m) return start;
+  const hunk = {
+    oldStart: Number(m[1]),
+    oldLines: m[2] === void 0 ? 1 : Number(m[2]),
+    newStart: Number(m[3]),
+    newLines: m[4] === void 0 ? 1 : Number(m[4]),
+    lines: []
+  };
+  file2.hunks.push(hunk);
+  let oldLeft = hunk.oldLines;
+  let newLeft = hunk.newLines;
+  let i = start + 1;
+  for (; i < rows.length; i++) {
+    const line2 = rows[i];
+    const marker = line2[0];
+    if (marker === "\\") {
+      hunk.lines.push(line2);
+      continue;
+    }
+    if (oldLeft <= 0 && newLeft <= 0) break;
+    if (marker === "+") {
+      newLeft--;
+      file2.added++;
+    } else if (marker === "-") {
+      oldLeft--;
+      file2.deleted++;
+    } else if (marker === " " || line2 === "") {
+      oldLeft--;
+      newLeft--;
+    } else break;
+    hunk.lines.push(line2);
+  }
+  return i - 1;
+}
+function* changedLines(h) {
+  let oldLine = h.oldStart;
+  let newLine = h.newStart;
+  for (const row of h.lines) {
+    const marker = row[0];
+    if (marker === "+") yield { kind: "+", line: newLine++, text: row.slice(1) };
+    else if (marker === "-") yield { kind: "-", line: oldLine++, text: row.slice(1) };
+    else if (marker === " " || row === "") {
+      oldLine++;
+      newLine++;
+    }
+  }
+}
+function headerPaths(rest) {
+  if (rest.startsWith('"')) {
+    const [a, end] = readQuoted(rest, 0);
+    const tail = rest.slice(end + 1);
+    return [stripPrefix(a, "a/"), stripPrefix(unquotePath(tail), "b/")];
+  }
+  const len = (rest.length - 5) / 2;
+  if (Number.isInteger(len) && rest.slice(2, 2 + len) === rest.slice(len + 5)) {
+    const p = rest.slice(2, 2 + len);
+    return [p, p];
+  }
+  const sep = rest.indexOf(" b/");
+  if (sep < 0) return [rest, rest];
+  return [stripPrefix(rest.slice(0, sep), "a/"), unquotePath(rest.slice(sep + 3))];
+}
+function sidePath(raw2, prefix) {
+  const name = raw2.endsWith("	") ? raw2.slice(0, -1) : raw2;
+  if (name === "/dev/null") return void 0;
+  return stripPrefix(unquotePath(name), prefix);
+}
+function stripPrefix(p, prefix) {
+  return p.startsWith(prefix) ? p.slice(prefix.length) : p;
+}
+function unquotePath(s) {
+  if (!s.startsWith('"')) return s;
+  return readQuoted(s, 0)[0];
+}
+var ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
+function readQuoted(s, start) {
+  const bytes = [];
+  let i = start + 1;
+  for (; i < s.length && s[i] !== '"'; i++) {
+    const c = s[i];
+    if (c !== "\\") {
+      bytes.push(...Buffer.from(c, "utf8"));
+      continue;
+    }
+    const next = s[++i] ?? "";
+    if (/[0-7]/.test(next)) {
+      bytes.push(parseInt(s.slice(i, i + 3), 8));
+      i += 2;
+    } else bytes.push(ESCAPES[next] ?? next.charCodeAt(0));
+  }
+  return [Buffer.from(bytes).toString("utf8"), i];
+}
+async function loadDiff(repoDir, base, head, config2, opts = {}) {
+  const headSha = opts.resolved ? head : await resolveCommit(repoDir, head);
+  const baseSha = opts.resolved || base === EMPTY_TREE ? base : await mergeBase(repoDir, await resolveCommit(repoDir, base), headSha);
+  const attrs = await attributeIsolation(repoDir, baseSha);
+  const [text, meta3] = await Promise.all([
+    // Explicit prefixes and no textconv keep the output parseable whatever the user's git config says.
+    // The submodule flags keep every gitlink change visible as a "Subproject commit" patch, whatever
+    // diff.submodule, diff.ignoreSubmodules or a submodule's `ignore` in .gitmodules says.
+    git(repoDir, [
+      ...attrs.args,
+      "diff",
+      "--no-color",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--submodule=short",
+      "--ignore-submodules=none",
+      "--src-prefix=a/",
+      "--dst-prefix=b/",
+      "-M",
+      "--unified=3",
+      baseSha,
+      headSha
+    ], { env: attrs.env }),
+    git(repoDir, ["show", "-s", "--format=%an%x00%ae%x00%s", headSha])
+  ]);
+  const files = parseUnifiedDiff(text);
+  await markBinaryBlobs(repoDir, headSha, files);
+  for (const f of files) f.ignored = matchAny(config2.paths.ignore, f.path);
+  const [name = "", email3 = "", title = ""] = meta3.replace(/\n$/, "").split("\0");
+  return {
+    base: baseSha,
+    head: headSha,
+    files,
+    author: email3 ? { name, email: email3 } : void 0,
+    title
+  };
+}
+function gitHasAttrSource(version2) {
+  const m = /git version (\d+)\.(\d+)/.exec(version2);
+  if (!m) return false;
+  const [major, minor] = [Number(m[1]), Number(m[2])];
+  return major > 2 || major === 2 && minor >= 40;
+}
+var attrSourceSupport;
+async function attributeIsolation(repoDir, base) {
+  attrSourceSupport ??= git(repoDir, ["version"]).then(gitHasAttrSource, () => false);
+  if (await attrSourceSupport) return { args: [`--attr-source=${base}`] };
+  return { args: ["-c", "core.attributesFile=/dev/null"], env: { GIT_ATTR_NOSYSTEM: "1" } };
+}
+async function markBinaryBlobs(repoDir, head, files) {
+  const check2 = files.filter((f) => f.status !== "deleted" && !f.binary && !f.submodule);
+  for (const f of check2) f.binary = true;
+  const readable = check2.filter((f) => !/[\n\r]/.test(f.path));
+  await readBlobs(repoDir, readable.map((f) => `${head}:${f.path}`), (i, content) => {
+    readable[i].binary = content.includes(0) || !isUtf8(content);
+  });
+}
+async function resolveCommit(repoDir, ref) {
+  try {
+    return (await git(repoDir, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`])).trim();
+  } catch {
+    throw new OpendrsError(`Cannot resolve git ref "${ref}" to a commit`, "git");
+  }
+}
+async function mergeBase(repoDir, a, b) {
+  try {
+    return (await git(repoDir, ["merge-base", a, b])).trim();
+  } catch {
+    throw new OpendrsError(`No merge-base between ${a} and ${b} (unrelated histories?)`, "git");
+  }
+}
+
+// src/signals/invisible.ts
+var INVISIBLE_RANGES = [
+  // Bidi controls: Arabic letter mark, LRM/RLM, embeddings and overrides, isolates.
+  [1564, 1564, "bidi"],
+  [8206, 8207, "bidi"],
+  [8234, 8238, "bidi"],
+  [8294, 8297, "bidi"],
+  // Zero-width non-joiner and joiner: needed to write Persian and Indic scripts, so allowIn can exempt them.
+  [8204, 8205, "joiner"],
+  // Zero-width space, word joiner, invisible operators and the byte-order mark.
+  [8203, 8203, "zero-width"],
+  [8288, 8292, "zero-width"],
+  [65279, 65279, "zero-width"],
+  [917504, 917631, "tag"],
+  [65024, 65039, "variation-selector"],
+  [917760, 917999, "variation-selector"],
+  [4447, 4448, "hangul-filler"],
+  [12644, 12644, "hangul-filler"],
+  [65440, 65440, "hangul-filler"]
+];
+var escapeCodePoint = (codePoint) => `\\u{${codePoint.toString(16)}}`;
+var INVISIBLE_CLASS = INVISIBLE_RANGES.map(
+  ([start, end]) => start === end ? escapeCodePoint(start) : `${escapeCodePoint(start)}-${escapeCodePoint(end)}`
+).join("");
+var ANY_INVISIBLE = new RegExp(`[${INVISIBLE_CLASS}]`, "u");
+var EVERY_INVISIBLE = new RegExp(`[${INVISIBLE_CLASS}]`, "gu");
+var EMOJI = new RegExp("\\p{Emoji}", "u");
+var PICTOGRAPHIC = new RegExp("\\p{Extended_Pictographic}", "u");
+var EMOJI_MODIFIER = new RegExp("\\p{Emoji_Modifier}", "u");
+var LANGUAGE_KINDS = /* @__PURE__ */ new Set(["bidi", "joiner"]);
+function invisibleKind(codePoint) {
+  return INVISIBLE_RANGES.find(([start, end]) => codePoint >= start && codePoint <= end)?.[2];
+}
+function isEmojiPart(characters, index) {
+  const character = characters[index];
+  const previous = characters[index - 1];
+  if (previous === void 0) return false;
+  if (character === "\uFE0E" || character === "\uFE0F") return EMOJI.test(previous);
+  if (character !== "\u200D") return false;
+  const next = characters[index + 1];
+  if (next === void 0 || !PICTOGRAPHIC.test(next)) return false;
+  let baseIndex = index - 1;
+  while (baseIndex >= 0 && (characters[baseIndex] === "\uFE0F" || EMOJI_MODIFIER.test(characters[baseIndex]))) baseIndex--;
+  const base = characters[baseIndex];
+  return base !== void 0 && PICTOGRAPHIC.test(base);
+}
+function countInvisible(text, options) {
+  const counts = /* @__PURE__ */ new Map();
+  if (!ANY_INVISIBLE.test(text)) return counts;
+  const characters = Array.from(text);
+  characters.forEach((character, index) => {
+    const codePoint = character.codePointAt(0);
+    const kind = invisibleKind(codePoint);
+    if (kind === void 0) return;
+    if (codePoint === 65279 && options.isFileStart && index === 0) return;
+    if (options.allowLanguageMarks && LANGUAGE_KINDS.has(kind)) return;
+    if (isEmojiPart(characters, index)) return;
+    counts.set(codePoint, (counts.get(codePoint) ?? 0) + 1);
+  });
+  return counts;
+}
+function findInvisible(diff, allowIn) {
+  const hits = [];
+  for (const file2 of diff.files) {
+    if (file2.binary) continue;
+    const allowLanguageMarks = allowIn.length > 0 && matchAny(allowIn, file2.path);
+    for (const hunk of file2.hunks) {
+      for (const { kind, line: line2, text } of changedLines(hunk)) {
+        if (kind !== "+") continue;
+        for (const [codePoint, count] of countInvisible(text, { isFileStart: line2 === 1, allowLanguageMarks })) {
+          hits.push({ path: file2.path, line: line2, codePoint, count });
+        }
+      }
+    }
+  }
+  return hits;
+}
+function showInvisible(text) {
+  return text.replace(EVERY_INVISIBLE, (character) => `<${formatCodePoint(character.codePointAt(0))}>`);
+}
+function formatCodePoint(codePoint) {
+  return `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
+}
+
 // src/report/escape.ts
-var stripInvisible = (text) => text.replace(/[\p{Cf}\x00-\x1f\x7f]/gu, "");
+var INVISIBLE = new RegExp(`[\\p{Cf}\\x00-\\x1f\\x7f${INVISIBLE_CLASS}]`, "gu");
+var stripInvisible = (text) => text.replace(INVISIBLE, "");
 var breakTildes = (text) => text.replace(/~~~/g, "~~\u200C~");
 var cell = (text) => breakTildes(
   stripInvisible(text.replace(/\s+/g, " ")).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[\\|`[\]]/g, "\\$&").trim()
@@ -28525,356 +28962,6 @@ async function runForkFailure(dependencies) {
 // src/engine.ts
 import { readFile as readFile4 } from "node:fs/promises";
 import { join as join4 } from "node:path";
-
-// src/git/diff.ts
-import { isUtf8 } from "node:buffer";
-
-// src/git/blobs.ts
-import { spawn } from "node:child_process";
-function readBlobs(repoDir, shas, onBlob) {
-  if (shas.length === 0) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const proc = spawn("git", ["--no-pager", "cat-file", "--batch"], { cwd: repoDir, timeout: 12e4 });
-    let pending = Buffer.alloc(0);
-    let parked = [];
-    let parkedBytes = 0;
-    let index = 0;
-    let need = -1;
-    let stderr = "";
-    proc.stdout.on("data", (chunk) => {
-      if (need >= 0 && pending.length + parkedBytes + chunk.length < need + 1) {
-        parked.push(chunk);
-        parkedBytes += chunk.length;
-        return;
-      }
-      pending = Buffer.concat([pending, ...parked, chunk]);
-      parked = [];
-      parkedBytes = 0;
-      let pos = 0;
-      for (; ; ) {
-        if (need < 0) {
-          const nl = pending.indexOf(10, pos);
-          if (nl < 0) break;
-          const header = pending.toString("latin1", pos, nl);
-          pos = nl + 1;
-          if (header.endsWith(" missing") || header.endsWith(" ambiguous")) {
-            index++;
-            continue;
-          }
-          need = Number(header.split(" ")[2]);
-        }
-        if (pending.length - pos < need + 1) break;
-        onBlob(index++, pending.subarray(pos, pos + need));
-        pos += need + 1;
-        need = -1;
-      }
-      pending = pending.subarray(pos);
-    });
-    proc.stderr.on("data", (d) => stderr += d.toString());
-    proc.stdin.on("error", () => {
-    });
-    proc.on("error", (e) => reject(new OpendrsError(`git cat-file failed: ${e.message}`, "git")));
-    proc.on("close", (code2) => {
-      if (code2 === 0) resolve();
-      else reject(new OpendrsError(`git cat-file failed: ${stderr.trim() || `exit ${code2}`}`, "git"));
-    });
-    proc.stdin.end(`${shas.join("\n")}
-`);
-  });
-}
-function createBlobReader(repoDir) {
-  let queue = [];
-  const flush = () => {
-    const batch = queue;
-    queue = [];
-    const results = new Array(batch.length);
-    readBlobs(repoDir, batch.map((b) => b.name), (i, content) => results[i] = content.toString("utf8")).then(
-      () => batch.forEach((b, i) => b.resolve(results[i])),
-      (e) => batch.forEach((b) => b.reject(e))
-    );
-  };
-  return (rev, path) => new Promise((resolve, reject) => {
-    if (/[\n\r]/.test(path)) return resolve(void 0);
-    if (queue.push({ name: `${rev}:${path}`, resolve, reject }) === 1) setImmediate(flush);
-  });
-}
-
-// src/git/glob.ts
-var cache = /* @__PURE__ */ new Map();
-function matchGlob(pattern, path, opts = {}) {
-  const flags = opts.ignoreCase ? "isu" : "su";
-  const key = `${flags}:${pattern}`;
-  let re = cache.get(key);
-  if (!re) {
-    re = new RegExp(`^${translate(pattern)}$`, flags);
-    cache.set(key, re);
-  }
-  return re.test(path);
-}
-function matchAny(patterns, path, opts = {}) {
-  return patterns.some((p) => matchGlob(p, path, opts));
-}
-function translate(glob) {
-  let out = "";
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i];
-    if (c === "*" && glob[i + 1] === "*") {
-      if (glob[i + 2] === "/") {
-        out += "(?:.*/)?";
-        i += 2;
-      } else {
-        out += ".*";
-        i += 1;
-      }
-    } else if (c === "*") out += "[^/]*";
-    else if (c === "?") out += "[^/]";
-    else if (c === "{") {
-      const close = matchingBrace(glob, i);
-      if (close < 0) out += "\\{";
-      else {
-        out += `(?:${splitTopLevel(glob.slice(i + 1, close)).map(translate).join("|")})`;
-        i = close;
-      }
-    } else out += c.replace(/[.+^${}()|[\]\\/]/g, "\\$&");
-  }
-  return out;
-}
-function matchingBrace(s, open2) {
-  let depth = 0;
-  for (let i = open2; i < s.length; i++) {
-    if (s[i] === "{") depth++;
-    else if (s[i] === "}" && --depth === 0) return i;
-  }
-  return -1;
-}
-function splitTopLevel(s) {
-  const parts = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < s.length; i++) {
-    if (s[i] === "{") depth++;
-    else if (s[i] === "}") depth--;
-    else if (s[i] === "," && depth === 0) {
-      parts.push(s.slice(start, i));
-      start = i + 1;
-    }
-  }
-  parts.push(s.slice(start));
-  return parts;
-}
-
-// src/git/diff.ts
-var EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-var HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
-var GITLINK_MODE = /^(?:index [0-9a-f]+\.\.[0-9a-f]+|(?:new|deleted) file mode|(?:old|new) mode) 160000$/;
-var SUBPROJECT_LINE = /^[-+]Subproject commit [0-9a-f]+$/;
-function parseUnifiedDiff(text) {
-  const files = [];
-  const rows = text.split("\n");
-  let cur;
-  let oldSide;
-  const finish = () => {
-    if (!cur) return;
-    if (cur.status === "deleted" && oldSide !== void 0) cur.path = oldSide;
-    if (cur.status !== "renamed") delete cur.oldPath;
-    if (cur.hunks.some((h) => h.lines.some((l) => SUBPROJECT_LINE.test(l)))) cur.submodule = true;
-  };
-  for (let i = 0; i < rows.length; i++) {
-    const line2 = rows[i];
-    if (line2.startsWith("diff --git ")) {
-      finish();
-      const [a, b] = headerPaths(line2.slice("diff --git ".length));
-      oldSide = a;
-      cur = { path: b, oldPath: a, status: "modified", added: 0, deleted: 0, binary: false, hunks: [], ignored: false };
-      files.push(cur);
-    } else if (!cur) {
-      continue;
-    } else if (line2.startsWith("@@")) {
-      i = readHunk(rows, i, cur);
-    } else if (line2.startsWith("new file mode")) cur.status = "added";
-    else if (line2.startsWith("deleted file mode")) cur.status = "deleted";
-    else if (line2.startsWith("rename from ")) {
-      cur.status = "renamed";
-      cur.oldPath = oldSide = unquotePath(line2.slice("rename from ".length));
-    } else if (line2.startsWith("rename to ")) cur.path = unquotePath(line2.slice("rename to ".length));
-    else if (line2.startsWith("Binary files ") || line2 === "GIT binary patch") cur.binary = true;
-    else if (GITLINK_MODE.test(line2)) cur.submodule = true;
-    else if (line2.startsWith("--- ")) {
-      const p = sidePath(line2.slice(4), "a/");
-      if (p !== void 0) oldSide = p;
-    } else if (line2.startsWith("+++ ")) {
-      const p = sidePath(line2.slice(4), "b/");
-      if (p !== void 0) cur.path = p;
-    }
-  }
-  finish();
-  return files;
-}
-function readHunk(rows, start, file2) {
-  const m = HUNK_HEADER.exec(rows[start]);
-  if (!m) return start;
-  const hunk = {
-    oldStart: Number(m[1]),
-    oldLines: m[2] === void 0 ? 1 : Number(m[2]),
-    newStart: Number(m[3]),
-    newLines: m[4] === void 0 ? 1 : Number(m[4]),
-    lines: []
-  };
-  file2.hunks.push(hunk);
-  let oldLeft = hunk.oldLines;
-  let newLeft = hunk.newLines;
-  let i = start + 1;
-  for (; i < rows.length; i++) {
-    const line2 = rows[i];
-    const marker = line2[0];
-    if (marker === "\\") {
-      hunk.lines.push(line2);
-      continue;
-    }
-    if (oldLeft <= 0 && newLeft <= 0) break;
-    if (marker === "+") {
-      newLeft--;
-      file2.added++;
-    } else if (marker === "-") {
-      oldLeft--;
-      file2.deleted++;
-    } else if (marker === " " || line2 === "") {
-      oldLeft--;
-      newLeft--;
-    } else break;
-    hunk.lines.push(line2);
-  }
-  return i - 1;
-}
-function* changedLines(h) {
-  let oldLine = h.oldStart;
-  let newLine = h.newStart;
-  for (const row of h.lines) {
-    const marker = row[0];
-    if (marker === "+") yield { kind: "+", line: newLine++, text: row.slice(1) };
-    else if (marker === "-") yield { kind: "-", line: oldLine++, text: row.slice(1) };
-    else if (marker === " " || row === "") {
-      oldLine++;
-      newLine++;
-    }
-  }
-}
-function headerPaths(rest) {
-  if (rest.startsWith('"')) {
-    const [a, end] = readQuoted(rest, 0);
-    const tail = rest.slice(end + 1);
-    return [stripPrefix(a, "a/"), stripPrefix(unquotePath(tail), "b/")];
-  }
-  const len = (rest.length - 5) / 2;
-  if (Number.isInteger(len) && rest.slice(2, 2 + len) === rest.slice(len + 5)) {
-    const p = rest.slice(2, 2 + len);
-    return [p, p];
-  }
-  const sep = rest.indexOf(" b/");
-  if (sep < 0) return [rest, rest];
-  return [stripPrefix(rest.slice(0, sep), "a/"), unquotePath(rest.slice(sep + 3))];
-}
-function sidePath(raw2, prefix) {
-  const name = raw2.endsWith("	") ? raw2.slice(0, -1) : raw2;
-  if (name === "/dev/null") return void 0;
-  return stripPrefix(unquotePath(name), prefix);
-}
-function stripPrefix(p, prefix) {
-  return p.startsWith(prefix) ? p.slice(prefix.length) : p;
-}
-function unquotePath(s) {
-  if (!s.startsWith('"')) return s;
-  return readQuoted(s, 0)[0];
-}
-var ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
-function readQuoted(s, start) {
-  const bytes = [];
-  let i = start + 1;
-  for (; i < s.length && s[i] !== '"'; i++) {
-    const c = s[i];
-    if (c !== "\\") {
-      bytes.push(...Buffer.from(c, "utf8"));
-      continue;
-    }
-    const next = s[++i] ?? "";
-    if (/[0-7]/.test(next)) {
-      bytes.push(parseInt(s.slice(i, i + 3), 8));
-      i += 2;
-    } else bytes.push(ESCAPES[next] ?? next.charCodeAt(0));
-  }
-  return [Buffer.from(bytes).toString("utf8"), i];
-}
-async function loadDiff(repoDir, base, head, config2, opts = {}) {
-  const headSha = opts.resolved ? head : await resolveCommit(repoDir, head);
-  const baseSha = opts.resolved || base === EMPTY_TREE ? base : await mergeBase(repoDir, await resolveCommit(repoDir, base), headSha);
-  const attrs = await attributeIsolation(repoDir, baseSha);
-  const [text, meta3] = await Promise.all([
-    // Explicit prefixes and no textconv keep the output parseable whatever the user's git config says.
-    // The submodule flags keep every gitlink change visible as a "Subproject commit" patch, whatever
-    // diff.submodule, diff.ignoreSubmodules or a submodule's `ignore` in .gitmodules says.
-    git(repoDir, [
-      ...attrs.args,
-      "diff",
-      "--no-color",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--submodule=short",
-      "--ignore-submodules=none",
-      "--src-prefix=a/",
-      "--dst-prefix=b/",
-      "-M",
-      "--unified=3",
-      baseSha,
-      headSha
-    ], { env: attrs.env }),
-    git(repoDir, ["show", "-s", "--format=%an%x00%ae%x00%s", headSha])
-  ]);
-  const files = parseUnifiedDiff(text);
-  await markBinaryBlobs(repoDir, headSha, files);
-  for (const f of files) f.ignored = matchAny(config2.paths.ignore, f.path);
-  const [name = "", email3 = "", title = ""] = meta3.replace(/\n$/, "").split("\0");
-  return {
-    base: baseSha,
-    head: headSha,
-    files,
-    author: email3 ? { name, email: email3 } : void 0,
-    title
-  };
-}
-function gitHasAttrSource(version2) {
-  const m = /git version (\d+)\.(\d+)/.exec(version2);
-  if (!m) return false;
-  const [major, minor] = [Number(m[1]), Number(m[2])];
-  return major > 2 || major === 2 && minor >= 40;
-}
-var attrSourceSupport;
-async function attributeIsolation(repoDir, base) {
-  attrSourceSupport ??= git(repoDir, ["version"]).then(gitHasAttrSource, () => false);
-  if (await attrSourceSupport) return { args: [`--attr-source=${base}`] };
-  return { args: ["-c", "core.attributesFile=/dev/null"], env: { GIT_ATTR_NOSYSTEM: "1" } };
-}
-async function markBinaryBlobs(repoDir, head, files) {
-  const check2 = files.filter((f) => f.status !== "deleted" && !f.binary && !f.submodule);
-  for (const f of check2) f.binary = true;
-  const readable = check2.filter((f) => !/[\n\r]/.test(f.path));
-  await readBlobs(repoDir, readable.map((f) => `${head}:${f.path}`), (i, content) => {
-    readable[i].binary = content.includes(0) || !isUtf8(content);
-  });
-}
-async function resolveCommit(repoDir, ref) {
-  try {
-    return (await git(repoDir, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`])).trim();
-  } catch {
-    throw new OpendrsError(`Cannot resolve git ref "${ref}" to a commit`, "git");
-  }
-}
-async function mergeBase(repoDir, a, b) {
-  try {
-    return (await git(repoDir, ["merge-base", a, b])).trim();
-  } catch {
-    throw new OpendrsError(`No merge-base between ${a} and ${b} (unrelated histories?)`, "git");
-  }
-}
 
 // src/graph/lex.ts
 var REGEX_PREV = new Set("(,=:[!&|?{};+-*%<>~^");
@@ -30635,7 +30722,7 @@ async function detectArchitecture(ctx, opts) {
 }
 
 // src/architecture/priority.ts
-var BLOCK_RULES = ["paths.block", "tests.deleted", "content.block"];
+var BLOCK_RULES = ["paths.block", "tests.deleted", "content.block", "content.invisible", "identity.unverified-bot"];
 function captainPriority(input2) {
   const hasStrong = input2.facts.some((f) => f.weight === "strong");
   const blockRuleFired = input2.firedRules.some((r) => BLOCK_RULES.includes(r));
@@ -30787,7 +30874,7 @@ function fill(brief, maxTokens, reserveFooter) {
 }
 
 // src/brief/human.ts
-var HUMAN_RULES = /* @__PURE__ */ new Set(["paths.block", "unread-files", "control-chars", "submodule", "tests.deleted", "content.block", "freeze", "draft", "changes-requested", "source"]);
+var HUMAN_RULES = /* @__PURE__ */ new Set(["paths.block", "unread-files", "control-chars", "content.invisible", "identity.unverified-bot", "submodule", "tests.deleted", "content.block", "freeze", "draft", "changes-requested", "source"]);
 function needsHuman(policy) {
   return (policy.rules ?? []).filter((r) => HUMAN_RULES.has(r.rule));
 }
@@ -32903,6 +32990,20 @@ var configSchema = external_exports.object({
     // JS regular expressions matched against each added line; a match is never auto-approved.
     block: external_exports.array(external_exports.string().superRefine(compiles)).default([])
   }).prefault({}),
+  /**
+   * Supply-chain hard rules (docs/specs/2026-12-21-supply-chain-hard-rules-design.md). `block` sends a PR
+   * that trips the rule to a human; `off` turns the rule off. Strict, so a misspelt key is an error.
+   */
+  supplyChain: external_exports.strictObject({
+    /** R1: invisible and bidi characters on added lines. */
+    invisibleChars: external_exports.strictObject({
+      mode: external_exports.enum(["block", "off"]).default("block"),
+      /** Files (e.g. right-to-left locale files) where bidi controls and zero-width joiners are allowed; never tag characters or variation selectors. */
+      allowIn: globs([])
+    }).prefault({}),
+    /** R7: a commit that claims to be a bot, but GitHub does not confirm it (GitHub Action only). */
+    botIdentity: external_exports.enum(["block", "off"]).default("block")
+  }).prefault({}),
   llm: external_exports.object({
     enabled: external_exports.boolean().default(false),
     provider: external_exports.enum(["anthropic", "bedrock", ...LLM_VENDOR_NAMES]).default("anthropic"),
@@ -33151,6 +33252,20 @@ function decide(input2) {
   const oddPaths = diff.files.flatMap((f) => [f.path, f.oldPath ?? ""]).filter((p) => /[\u0000-\u001f\u007f]/.test(p));
   if (oddPaths.length > 0) {
     fire("human-review", `paths with control characters are never auto-approved: ${list(oddPaths.map((p) => JSON.stringify(p)))}`, "control-chars");
+  }
+  const { invisibleChars, botIdentity } = config2.supplyChain;
+  if (invisibleChars.mode === "block") {
+    const hits = findInvisible(diff, invisibleChars.allowIn);
+    if (hits.length > 0) {
+      const total = hits.reduce((sum, hit) => sum + hit.count, 0);
+      const where = hits.map((hit) => `${showInvisible(hit.path)}:${hit.line} ${formatCodePoint(hit.codePoint)}${hit.count > 1 ? ` \xD7${hit.count}` : ""}`);
+      fire("human-review", `invisible or bidi characters in added lines are never auto-approved (${total} ${total === 1 ? "character" : "characters"}): ${list(where)}`, "content.invisible");
+    }
+  }
+  const unverifiedBots2 = input2.unverifiedBotCommits ?? [];
+  if (botIdentity === "block" && unverifiedBots2.length > 0) {
+    const named = unverifiedBots2.map((commit) => `${commit.sha.slice(0, 7)} as ${commit.claimed} (${commit.problem})`);
+    fire("human-review", `commits that claim a bot identity GitHub does not confirm are never auto-approved: ${list(named)}`, "identity.unverified-bot");
   }
   const submodules = diff.files.filter((f) => f.submodule).map((f) => f.path);
   if (submodules.length > 0) {
@@ -33899,7 +34014,8 @@ async function scoreDiff(options) {
     llm: scoringContext.llm?.judgement,
     now: options.now,
     source,
-    prCommits: pullRequestCommits.map((commit) => commit.sha)
+    prCommits: pullRequestCommits.map((commit) => commit.sha),
+    unverifiedBotCommits: options.unverifiedBotCommits
   });
   const policy = options.humanReviewReason === void 0 ? decided : { ...decided, decision: "human-review", reasons: [options.humanReviewReason, ...decided.reasons] };
   const counted = diff.files.filter((f) => !f.ignored);
@@ -34208,6 +34324,70 @@ function gitAuthEnvironment(env, token) {
 import { writeFile as writeFile2 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as join5 } from "node:path";
+
+// src/git/identities.ts
+var SHA2 = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
+var FIELDS_PER_COMMIT = 5;
+async function readCommitIdentities(repoDir, baseSha, headSha) {
+  const output2 = await git(repoDir, ["log", "-z", "--no-show-signature", "--format=%H%x00%an%x00%ae%x00%cn%x00%ce", "--end-of-options", `${baseSha}..${headSha}`]);
+  const fields = output2.split("\0");
+  const identities = [];
+  for (let i = 0; i + FIELDS_PER_COMMIT <= fields.length; i += FIELDS_PER_COMMIT) {
+    const [sha = "", authorName = "", authorEmail = "", committerName = "", committerEmail = ""] = fields.slice(i, i + FIELDS_PER_COMMIT);
+    const trimmedSha = sha.trim();
+    if (SHA2.test(trimmedSha)) identities.push({ sha: trimmedSha, authorName, authorEmail, committerName, committerEmail });
+  }
+  return identities;
+}
+
+// src/policy/bot-identity.ts
+var BOT_NAME2 = /\[bot\]$/i;
+var BOT_EMAIL2 = /^(?:\d+\+)?([^@]*\[bot\])@users\.noreply\.github\.com$/i;
+var BARE_BOT_NAME = /^(dependabot|renovate)$/i;
+var WELL_FORMED_LOGIN = /^[a-z0-9][a-z0-9-]{0,38}\[bot\]$/i;
+var GITHUB_COMMITTER = "web-flow";
+function claimedBotLogins(name, email3) {
+  const claims = /* @__PURE__ */ new Set();
+  const trimmedName = name.trim();
+  if (BOT_NAME2.test(trimmedName)) claims.add(trimmedName.toLowerCase());
+  if (BARE_BOT_NAME.test(trimmedName)) claims.add(`${trimmedName.toLowerCase()}[bot]`);
+  const emailLogin = BOT_EMAIL2.exec(email3.trim())?.[1];
+  if (emailLogin !== void 0) claims.add(emailLogin.toLowerCase());
+  return [...claims];
+}
+var sameLogin2 = (login, claimed) => login !== void 0 && login.toLowerCase() === claimed;
+function findUnverifiedBotCommits(commits, github) {
+  const findings = [];
+  for (const commit of commits) {
+    const authorClaims = claimedBotLogins(commit.authorName, commit.authorEmail);
+    const committerClaims = claimedBotLogins(commit.committerName, commit.committerEmail);
+    const claims = [.../* @__PURE__ */ new Set([...authorClaims, ...committerClaims])];
+    if (claims.length === 0) continue;
+    const claimed = claims.length === 1 && WELL_FORMED_LOGIN.test(claims[0]) ? claims[0] : "a bot";
+    const problem = whyUnconfirmed(authorClaims, committerClaims, github === void 0 ? void 0 : github.get(commit.sha), github !== void 0);
+    if (problem !== void 0) findings.push({ sha: commit.sha, claimed, problem });
+  }
+  return findings;
+}
+function whyUnconfirmed(authorClaims, committerClaims, view, couldList) {
+  if (!couldList) return "the PR's commits could not be read from GitHub";
+  if (view === void 0) return "GitHub does not list it among the PR's commits";
+  if (authorClaims.length > 1 || committerClaims.length > 1) return "it names more than one bot";
+  const [authorClaim] = authorClaims;
+  const [committerClaim] = committerClaims;
+  if (authorClaim !== void 0 && !sameLogin2(view.authorLogin, authorClaim)) {
+    return view.authorLogin === void 0 ? "GitHub links its author to no account" : "GitHub links its author to another account";
+  }
+  if (committerClaim !== void 0 && !sameLogin2(view.committerLogin, committerClaim)) {
+    return view.committerLogin === void 0 ? "GitHub links its committer to no account" : "GitHub links its committer to another account";
+  }
+  if (!view.isVerified) return "GitHub has not verified its signature";
+  const bot = authorClaim ?? committerClaim;
+  if (!sameLogin2(view.committerLogin, bot) && !sameLogin2(view.committerLogin, GITHUB_COMMITTER)) {
+    return "it was committed by an account other than the bot or GitHub";
+  }
+  return void 0;
+}
 
 // src/report/markdown.ts
 var MARKER = "<!-- opendrs -->";
@@ -34673,17 +34853,33 @@ async function loadSettings(dependencies, base) {
 }
 var llmKeyEnv = (config2) => config2.llm.apiKeyEnv ?? defaultKeyEnv(config2.llm.provider);
 async function prAuthor(d, pr) {
-  const commits = await unlessForbidden(
+  const listed = await unlessForbidden(
     () => d.client.listPullCommits(pr.number),
     () => d.io.warning("Could not list the PR's commits (403): give the job `pull-requests: read`. The author's expertise counts as unknown.")
-  ) ?? [];
+  );
+  const commits = listed ?? [];
   const login = pr.user?.login;
   const theirs = commits.filter((c) => sameLogin(c.author?.login, login));
   const head = commits.at(-1);
   const verified = head !== void 0 && head.sha === pr.head.sha && theirs.includes(head);
   if (!verified) d.io.info(`The head commit's author is not verified as the PR's author${login ? ` @${login}` : ""}: expertise signals count as unknown.`);
   const emails = theirs.flatMap((c) => c.commit.author?.email ? [c.commit.author.email.toLowerCase()] : []);
-  return { verified, emails: new Set(emails) };
+  return { verified, emails: new Set(emails), commits: listed };
+}
+async function unverifiedBots(repoDir, pr, listed) {
+  const identities = await readCommitIdentities(repoDir, pr.base.sha, pr.head.sha);
+  const views = listed === void 0 ? void 0 : new Map(
+    listed.map((commit) => [
+      commit.sha,
+      {
+        sha: commit.sha,
+        authorLogin: commit.author?.login,
+        committerLogin: commit.committer?.login,
+        isVerified: commit.commit.verification?.verified === true
+      }
+    ])
+  );
+  return findUnverifiedBotCommits(identities, views);
 }
 function pickReviewerLogin(pr, reviewers) {
   const logins = reviewers.map(noreplyLogin).filter((l) => l !== void 0);
@@ -34752,6 +34948,7 @@ async function scorePullRequest(d, pr) {
   const pinned = new Map(config2.autoApprove.requireAiReview.checks.flatMap((c) => typeof c === "string" ? [] : [[c.name, c.app]]));
   const successfulChecks = checkRuns.filter((r) => !pinned.has(r.name) || pinned.get(r.name) === r.app).map((r) => r.name);
   const author = await prAuthor(d, pr);
+  const unverifiedBotCommits = config2.supplyChain.botIdentity === "off" ? [] : await unverifiedBots(d.repoDir, pr, author.commits);
   const mergeBase2 = (await git(d.repoDir, ["merge-base", pr.base.sha, pr.head.sha])).trim();
   const history = await buildHistoryIndex(d.repoDir, mergeBase2, config2);
   const viewer = await client.viewerLogin();
@@ -34776,6 +34973,7 @@ async function scorePullRequest(d, pr) {
       modelKind: model === void 0 ? "default" : "calibrated",
       history,
       authorVerified: author.verified,
+      unverifiedBotCommits,
       account: pr.user ? { login: pr.user.login, type: pr.user.type } : void 0,
       title: pr.title,
       description: pr.body ?? void 0,

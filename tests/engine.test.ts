@@ -83,6 +83,17 @@ describe("scoreDiff source", () => {
     expect((await score("side", { login: "dependabot[bot]", type: "Bot" })).source).toMatchObject({ kind: "bot", verified: true });
   });
 
+  it("hands the gate the Action's unverified bot commits, and none when the caller gives none", async () => {
+    repo.git("checkout", "-q", "-b", "side");
+    const sha = repo.commit({ "a.ts": "3\n" }, "chore: bump", DEPENDABOT);
+    const flagged = [{ sha, claimed: "dependabot[bot]", problem: "GitHub has not verified its signature" }];
+    await scoreDiff({ repoDir: repo.dir, base: "main", head: "side", config: defaultConfig(), llm: null, graph: null, unverifiedBotCommits: flagged });
+    expect(gateInput().unverifiedBotCommits).toEqual(flagged);
+    vi.mocked(decide).mockClear();
+    await score("side");
+    expect(gateInput().unverifiedBotCommits).toBeUndefined();
+  });
+
   it("gives config and agent changes no weight in the default model or in a model file from before the signals", async () => {
     repo.git("checkout", "-q", "-b", "side");
     repo.commit({ "infra/main.tf": "a = 1\n" }, CLAUDE);

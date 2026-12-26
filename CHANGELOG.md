@@ -9,6 +9,27 @@ All notable changes to opendrs. Versions follow [Semantic Versioning](https://se
 - Select Hopscotch with `llm.provider: hopscotch` and `HOPSCOTCH_API_KEY`.
 - Select TrustedRouter with `llm.provider: trustedrouter` and `TRUSTEDROUTER_API_KEY`.
 - Select MartLLM with `llm.provider: martllm` and `MARTLLM_API_KEY`.
+- Rule `content.invisible`: an added line with an invisible or bidi character sends the PR to a
+  human. That covers bidi controls (Trojan Source), zero-width characters (the Rules File
+  Backdoor), tag characters, variation selectors (GlassWorm) and Hangul fillers. The reason names
+  the file, the line and each code point as `U+XXXX`, never the character itself. Emoji
+  presentation selectors, zero-width joiners inside emoji, and a byte-order mark at the start of a
+  file are allowed. `supplyChain.invisibleChars.allowIn` exempts paths, such as right-to-left locale
+  files, from bidi controls and zero-width joiners only. Turn the rule off with
+  `supplyChain.invisibleChars.mode: off`.
+- Rule `identity.unverified-bot` (GitHub Action only): a commit that claims to be made by a bot
+  (a `[bot]` name or noreply email, or the bare name Dependabot or Renovate) sends the PR to a
+  human unless GitHub links the claim to that bot's account, verifies the commit's signature, and
+  shows the bot or GitHub itself as its committer. The tj-actions compromise (CVE-2025-30066) used
+  a commit that only claimed to be `renovate[bot]`. A workflow that commits as
+  `github-actions[bot]` with `git commit` makes unsigned commits, so those PRs now go to a human
+  too. Turn the rule off with `supplyChain.botIdentity: off`.
+
+### Fixed
+
+- The filter that removes invisible characters from text opendrs quotes in its comment and brief
+  now also removes variation selectors and Hangul fillers, the same set `content.invisible` flags.
+  Before, it removed only format and control characters.
 
 ### Changed
 

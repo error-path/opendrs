@@ -139,6 +139,8 @@ export const RULE_TEXT: Readonly<Record<PolicyRule, string>> = {
   source: "a rule for this kind of author needs a human",
   submodule: "submodule changes are never auto-approved",
   "control-chars": "paths with control characters are never auto-approved",
+  "content.invisible": "invisible or bidi characters in added lines are never auto-approved",
+  "identity.unverified-bot": "a commit claims a bot identity GitHub does not confirm",
   "llm-failed": "LLM judge failed; its absence counts as risk",
   "llm.requireSafe": "the LLM judge's verdict is needed",
   unknowns: "unknown signals could change the tier",

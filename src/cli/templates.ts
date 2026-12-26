@@ -287,6 +287,13 @@ content:
   #   - "\\\\beval\\\\("
   #   - "dangerouslySetInnerHTML"
 
+# Hard rules for known supply-chain attacks. block: the PR goes to a human; off: the rule is off.
+supplyChain:
+  invisibleChars:
+    mode: block   # invisible or bidi characters on an added line (Trojan Source, GlassWorm)
+    allowIn: []   # paths allowed bidi controls and zero-width joiners, e.g. ["locales/ar/**"]
+  botIdentity: block   # a commit claims a bot GitHub does not confirm (GitHub Action only)
+
 # Optional LLM judge, one extra signal. The diff and PR text are treated as untrusted.
 llm:
   enabled: false

@@ -60,6 +60,8 @@ export interface Options {
   ownCommentCreated?: string;
   /** The head commit's message (default "change"); lets a test embed a self-check marker. */
   headMessage?: string;
+  /** The head commit's author and committer (default: the repo helper's author). */
+  headAuthor?: { name: string; email: string };
 }
 
 /** The PR's author, and the email GitHub has verified for that account. */
@@ -124,7 +126,7 @@ export async function run(o: Options = {}) {
     "base",
   );
   repo.git("checkout", "-q", "-b", "feature");
-  const headSha = repo.commit(o.headFiles ?? { "src/a.ts": "2\n" }, o.headMessage ?? "change");
+  const headSha = repo.commit(o.headFiles ?? { "src/a.ts": "2\n" }, o.headMessage ?? "change", o.headAuthor);
 
   const tmp = mkdtempSync(join(tmpdir(), "opendrs-action-"));
   pendingCleanups.push(() => rmSync(tmp, { recursive: true, force: true }));
