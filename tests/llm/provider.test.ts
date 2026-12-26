@@ -171,6 +171,7 @@ describe("createLlmProvider", () => {
       ["gemini", "json_schema"],
       ["lunomi", "json_schema"],
       ["hopscotch", "json_schema"],
+      ["trustedrouter", "json_schema"],
     ])("%s asks for %s", async (provider, type) => {
       const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ choices: [{ message: { content: "{}" } }] }));
       vi.stubGlobal("fetch", fetchMock);
@@ -180,6 +181,24 @@ describe("createLlmProvider", () => {
         .catch(() => undefined);
       const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body)) as { response_format: { type: string } };
       expect(body.response_format.type).toBe(type);
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ["trustedrouter", {}, "opendrs"],
+      ["trustedrouter", { baseUrl: "https://gateway.example/v1" }, undefined],
+      ["openrouter", {}, undefined],
+    ])("%s with %o sends the app title %s", async (provider, extraSettings, expectedTitle) => {
+      const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ choices: [{ message: { content: "{}" } }] }));
+      vi.stubGlobal("fetch", fetchMock);
+      const cfg = config({ enabled: true, provider, model: "m", ...extraSettings });
+      const env = { [LLM_VENDORS[provider as keyof typeof LLM_VENDORS].keyEnv]: "secret", OPENDRS_TRUST_REPO_LLM: "1" };
+      await createLlmProvider(cfg, env)!
+        .judge({ diff: "d", files: [], hunks: [], truncated: false })
+        .catch(() => undefined);
+      const headers = fetchMock.mock.calls[0]![1].headers as Record<string, string>;
+      expect(headers["x-title"]).toBe(expectedTitle);
+      expect(headers.authorization).toBe("Bearer secret");
       vi.unstubAllGlobals();
     });
 

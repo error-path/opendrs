@@ -146,6 +146,7 @@ export function createLlmProvider(config: OpendrsConfig, env: NodeJS.ProcessEnv 
     baseUrl: baseUrl ?? vendor.baseUrl,
     model,
     apiKey,
+    headers: baseUrl === undefined ? vendor.headers : undefined,
     structuredOutput: vendor.structuredOutput,
     timeoutMs,
   });

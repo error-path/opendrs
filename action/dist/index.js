@@ -31780,6 +31780,7 @@ var LLM_VENDORS = {
   novita: { baseUrl: "https://api.novita.ai/openai/v1", keyEnv: "NOVITA_API_KEY", defaultModel: "deepseek/deepseek-v4.1-flash" },
   lunomi: { baseUrl: "https://api.lunomi.io/v1", keyEnv: "LUNOMI_API_KEY", defaultModel: "qwen4-35b-a3b-uncensored-nothink" },
   hopscotch: { baseUrl: "https://api.hopscotchlabs.ai/v1", keyEnv: "HOPSCOTCH_API_KEY", defaultModel: "z-ai/glm-5.3" },
+  trustedrouter: { baseUrl: "https://api.trustedrouter.com/v1", keyEnv: "TRUSTEDROUTER_API_KEY", defaultModel: "deepseek/deepseek-v4-flash", headers: { "x-title": "opendrs" } },
   baseten: { baseUrl: "https://inference.baseten.co/v1", keyEnv: "BASETEN_API_KEY", defaultModel: "zai-org/GLM-5.3" },
   vercel: { baseUrl: "https://ai-gateway.vercel.sh/v1", keyEnv: "AI_GATEWAY_API_KEY" },
   litellm: { baseUrl: "http://localhost:4000", keyEnv: "LITELLM_API_KEY" },
@@ -32005,13 +32006,13 @@ var REJECTS_TEMPERATURE = /temperature/i;
 var REJECTS_JSON_SCHEMA = /response.?format|json.?schema|structured.?output/i;
 function createChatCompletionsProvider(opts) {
   const url2 = endpointUrl(opts.baseUrl, "/chat/completions");
-  const auth = opts.apiKey ? { authorization: `Bearer ${opts.apiKey}` } : {};
+  const headers = { ...opts.headers, ...opts.apiKey ? { authorization: `Bearer ${opts.apiKey}` } : {} };
   let sendsTemperature = true;
   let structuredOutput = opts.structuredOutput ?? "json_schema";
   const send = (system, user, name, schema) => postJson(
     "OpenAI-compatible API",
     url2,
-    auth,
+    headers,
     {
       model: opts.model,
       ...sendsTemperature ? { temperature: 0 } : {},
@@ -32137,6 +32138,7 @@ function createLlmProvider(config2, env = process.env) {
     baseUrl: baseUrl ?? vendor.baseUrl,
     model,
     apiKey,
+    headers: baseUrl === void 0 ? vendor.headers : void 0,
     structuredOutput: vendor.structuredOutput,
     timeoutMs
   });
