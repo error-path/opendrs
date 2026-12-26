@@ -8,6 +8,7 @@ All notable changes to opendrs. Versions follow [Semantic Versioning](https://se
 
 - Select Hopscotch with `llm.provider: hopscotch` and `HOPSCOTCH_API_KEY`.
 - Select TrustedRouter with `llm.provider: trustedrouter` and `TRUSTEDROUTER_API_KEY`.
+- Select MartLLM with `llm.provider: martllm` and `MARTLLM_API_KEY`.
 - Rule `content.invisible`: an added line with an invisible or bidi character sends the PR to a
   human. That covers bidi controls (Trojan Source), zero-width characters (the Rules File
   Backdoor), tag characters, variation selectors (GlassWorm) and Hangul fillers. The reason names
