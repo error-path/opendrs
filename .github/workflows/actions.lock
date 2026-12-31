@@ -18,7 +18,7 @@ workflows:
         - 'actions/deploy-pages@v5.0.1'
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-pages-artifact@v5.0.1'
-        - 'ruby/setup-ruby@v1.349.0'
+        - 'ruby/setup-ruby@v1.353.0'
     '.github/workflows/publish.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
@@ -102,8 +102,8 @@ dependencies:
         commit: 'sha1-23f22cd43608bae7a1f1fa2603d7314dee9538a5'
         owner_id: 67707773
         repo_id: 421101922
-    'ruby/setup-ruby@v1.349.0':
-        ref: 'v1.349.0'
-        commit: 'sha1-d04e0ade5751d863a3a446549819cebffb0a6973'
+    'ruby/setup-ruby@v1.353.0':
+        ref: 'v1.353.0'
+        commit: 'sha1-34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b'
         owner_id: 210414
         repo_id: 231208785

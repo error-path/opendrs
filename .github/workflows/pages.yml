@@ -47,7 +47,7 @@ jobs:
           fetch-depth: 0 # lastmod comes from each page's last commit
       - name: Refuse a shallow clone
         run: test "$(git rev-parse --is-shallow-repository)" = false
-      - uses: ruby/setup-ruby@v1.349.0
+      - uses: ruby/setup-ruby@v1.353.0
         with:
           working-directory: docs
           bundler-cache: true
