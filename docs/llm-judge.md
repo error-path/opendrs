@@ -90,6 +90,7 @@ you need the same behaviour over time.
 | hopscotch | `z-ai/glm-5.3` |
 | trustedrouter | `deepseek/deepseek-v4-flash` |
 | martllm | `deepseek/deepseek-v4-flash` |
+| aiapi-network | `gpt-6.1-terra` |
 | baseten | `zai-org/GLM-5.3` |
 
 | provider | Endpoint | Key variable | Notes |
@@ -119,6 +120,7 @@ you need the same behaviour over time.
 | hopscotch | `https://api.hopscotchlabs.ai/v1` | `HOPSCOTCH_API_KEY` | [router docs](https://docs.hopscotchlabs.ai/integrations/overview), model ids are `provider/model` |
 | trustedrouter | `https://api.trustedrouter.com/v1` | `TRUSTEDROUTER_API_KEY` | [docs](https://trustedrouter.com/docs?utm_source=opendrs), any id from the [public model list](https://api.trustedrouter.com/v1/models); requests carry `X-Title: opendrs` |
 | martllm | `https://api.martllm.com/v1` | `MARTLLM_API_KEY` | [docs](https://martllm.com/docs), any id from the [public model list](https://api.martllm.com/v1/models); model ids are `provider/model` |
+| aiapi-network | `https://api.aiapi.network/v1` | `AIAPI_NETWORK_API_KEY` | [AI API](https://aiapi.network/pricing.md), any text model id from that list; use one that supports structured output |
 | baseten | `https://inference.baseten.co/v1` | `BASETEN_API_KEY` |  |
 | vercel | `https://ai-gateway.vercel.sh/v1` | `AI_GATEWAY_API_KEY` |  |
 | litellm | `http://localhost:4000` | `LITELLM_API_KEY` | local proxy, key optional |

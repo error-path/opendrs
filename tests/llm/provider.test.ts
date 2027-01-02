@@ -173,6 +173,7 @@ describe("createLlmProvider", () => {
       ["hopscotch", "json_schema"],
       ["trustedrouter", "json_schema"],
       ["martllm", "json_schema"],
+      ["aiapi-network", "json_schema"],
     ])("%s asks for %s", async (provider, type) => {
       const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ choices: [{ message: { content: "{}" } }] }));
       vi.stubGlobal("fetch", fetchMock);
